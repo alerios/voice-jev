@@ -1,0 +1,10 @@
+.env
+.env.*
+!.env.example
+.playwright-mcp/
+__pycache__/
+.venv/
+*.pyc
+.pytest_cache/
+bench/results/
+data/raw/
