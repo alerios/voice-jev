@@ -2,12 +2,18 @@
 from __future__ import annotations
 
 from .base import DecisionProvider
+from .clef_omni import ClefOmniProvider
+from .gemini_decision import GeminiDecisionProvider
 from .http_generic import HttpGenericProvider
+from .hume_audio import HumeAudioProvider
 from .mock import MockProvider
 
 REGISTRY: dict[str, type] = {
     "mock": MockProvider,
     "http_generic": HttpGenericProvider,
+    "gemini_decision": GeminiDecisionProvider,
+    "clef_omni": ClefOmniProvider,
+    "hume_audio": HumeAudioProvider,
 }
 
 

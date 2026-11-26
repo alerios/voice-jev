@@ -73,3 +73,13 @@ def wav_data_url(wav: bytes) -> str:
 
 def questions_json(questions) -> dict:
     return {qid: q.model_dump(exclude_none=True) for qid, q in questions.items()}
+
+
+def input_tokens_from(usage: dict | None) -> int | None:
+    """Vendors name the prompt-token count differently; take the first one present."""
+    if not isinstance(usage, dict):
+        return None
+    for key in ("input_tokens", "prompt_tokens", "total_input_tokens"):
+        if isinstance(usage.get(key), (int, float)):
+            return int(usage[key])
+    return None
