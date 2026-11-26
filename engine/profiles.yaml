@@ -1,0 +1,23 @@
+# Profile name -> provider kind, model and parameters.
+# The bridge, runtime and bench reference profile names only.
+mock-default:
+  provider: mock
+  params: {latency_ms: 5}
+
+gemini-default:
+  provider: gemini_decision
+  model: gemini-decision-1
+
+clef-default:
+  provider: clef_omni
+  model: clef-omni
+
+hume-default:
+  provider: hume_audio
+
+local-generic:
+  provider: http_generic
+  model: local
+  params:
+    # url defaults to HTTP_GENERIC_URL; set api_key_env to send a Bearer token
+    max_questions: 64
