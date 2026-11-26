@@ -1,0 +1,11 @@
+# Answering-machine detection: who or what picked up an outbound call. Thresholds are applied by the caller, never here.
+state: "Outbound call just connected; classify who or what answered."
+questions:
+  who:
+    type: choice
+    instructions: "Who or what answered this outbound phone call?"
+    criteria:
+      person: "A live human answering and speaking naturally"
+      machine: "A voicemail greeting or answering machine, possibly ending in a beep"
+      screener: "An automated call screener asking the caller to state their name or reason for calling"
+      other: "Anything else, unclear, silence or noise"

@@ -1,0 +1,18 @@
+# Appointment confirmation turn plus per-utterance extras (wants a human, frustration).
+state: "Agent asked: 'So Friday at 2pm. Shall I book it?'"
+questions:
+  confirm:
+    type: choice
+    instructions: "How did the caller answer the booking question?"
+    criteria:
+      "yes": "Agrees to book the offered slot"
+      "no": "Declines the offered slot"
+      change: "Wants a different time or day"
+      other: "Anything else, unclear, silence or noise"
+  wants_human:
+    type: noul
+    instructions: "Is the caller asking to speak to a human agent?"
+  frustration:
+    type: score
+    instructions: "How frustrated does the caller sound?"
+    criteria: [calm, mild, high, angry]
