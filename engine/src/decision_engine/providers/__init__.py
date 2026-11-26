@@ -2,10 +2,12 @@
 from __future__ import annotations
 
 from .base import DecisionProvider
+from .http_generic import HttpGenericProvider
 from .mock import MockProvider
 
 REGISTRY: dict[str, type] = {
     "mock": MockProvider,
+    "http_generic": HttpGenericProvider,
 }
 
 

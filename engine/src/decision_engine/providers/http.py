@@ -1,0 +1,75 @@
+"""HTTP helpers shared by vendor adapters: bounded retries and error mapping."""
+from __future__ import annotations
+
+import asyncio
+import base64
+import os
+
+import httpx
+
+from .base import ProviderError
+
+RETRYABLE = {429, 500, 503}
+
+
+def _retry_after(resp: httpx.Response, attempt: int) -> float:
+    value = resp.headers.get("retry-after")
+    if value:
+        try:
+            return max(0.0, float(value))
+        except ValueError:
+            pass
+    return 0.25 * 2**attempt
+
+
+def _error_code(resp: httpx.Response) -> str:
+    try:
+        body = resp.json()
+    except ValueError:
+        return f"http_{resp.status_code}"
+    err = body.get("error") if isinstance(body, dict) else None
+    if isinstance(err, dict):
+        code = err.get("code") or err.get("status")
+        if code is not None:
+            return str(code)
+    if isinstance(body, dict) and isinstance(body.get("errors"), list) and body["errors"]:
+        first = body["errors"][0]
+        if isinstance(first, dict) and first.get("code") is not None:
+            return str(first["code"])
+    return f"http_{resp.status_code}"
+
+
+async def post_with_retry(client: httpx.AsyncClient, url: str, *, vendor: str, budget_s: float = 2.0,
+                          **kw) -> httpx.Response:
+    waited, attempt = 0.0, 0
+    while True:
+        try:
+            resp = await client.post(url, **kw)
+        except httpx.TransportError as e:
+            raise ProviderError("network", 502, True, vendor, str(e)) from e
+        if resp.is_success:
+            return resp
+        if resp.status_code in RETRYABLE:
+            wait = _retry_after(resp, attempt)
+            if waited + wait <= budget_s:
+                await asyncio.sleep(wait)
+                waited += wait
+                attempt += 1
+                continue
+        raise ProviderError(_error_code(resp), resp.status_code, resp.status_code in RETRYABLE, vendor,
+                            resp.text[:500])
+
+
+def require_env(name: str, vendor: str) -> str:
+    value = os.environ.get(name)
+    if not value:
+        raise ProviderError("missing_key", 500, False, vendor, f"environment variable {name} is not set")
+    return value
+
+
+def wav_data_url(wav: bytes) -> str:
+    return "data:audio/wav;base64," + base64.b64encode(wav).decode()
+
+
+def questions_json(questions) -> dict:
+    return {qid: q.model_dump(exclude_none=True) for qid, q in questions.items()}
