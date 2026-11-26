@@ -10,16 +10,19 @@ import httpx
 from .base import ProviderError
 
 RETRYABLE = {429, 500, 503}
+MAX_RETRIES = 3
 
 
 def _retry_after(resp: httpx.Response, attempt: int) -> float:
+    """Vendor's Retry-After, but never less than our own backoff (a 0 would spin)."""
+    backoff = 0.25 * 2**attempt
     value = resp.headers.get("retry-after")
     if value:
         try:
-            return max(0.0, float(value))
+            return max(backoff, float(value))
         except ValueError:
             pass
-    return 0.25 * 2**attempt
+    return backoff
 
 
 def _error_code(resp: httpx.Response) -> str:
@@ -51,7 +54,7 @@ async def post_with_retry(client: httpx.AsyncClient, url: str, *, vendor: str, b
             return resp
         if resp.status_code in RETRYABLE:
             wait = _retry_after(resp, attempt)
-            if waited + wait <= budget_s:
+            if attempt < MAX_RETRIES and waited + wait <= budget_s:
                 await asyncio.sleep(wait)
                 waited += wait
                 attempt += 1
@@ -83,3 +86,14 @@ def input_tokens_from(usage: dict | None) -> int | None:
         if isinstance(usage.get(key), (int, float)):
             return int(usage[key])
     return None
+
+
+def json_body(resp: httpx.Response, vendor: str) -> dict:
+    """Parse a 2xx body; anything that is not a JSON object is a vendor fault (502)."""
+    try:
+        data = resp.json()
+    except ValueError as e:
+        raise ProviderError("bad_response", 502, False, vendor, "response is not JSON") from e
+    if not isinstance(data, dict):
+        raise ProviderError("bad_response", 502, False, vendor, "response is not a JSON object")
+    return data

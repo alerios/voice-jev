@@ -12,7 +12,7 @@ import httpx
 
 from ..models import Question
 from .base import Capabilities, CostModel, ProviderError, ProviderResult
-from .http import post_with_retry, questions_json, require_env, wav_data_url
+from .http import input_tokens_from, json_body, post_with_retry, questions_json, require_env, wav_data_url
 
 
 def build_request(model: str, wav: bytes, questions: dict[str, Question], state: str | None) -> dict:
@@ -27,9 +27,8 @@ def parse_response(data: dict, model: str, vendor_ms: int) -> ProviderResult:
     answers = inner.get("answers")
     if not isinstance(answers, dict):
         raise ProviderError("bad_response", 502, False, "http_generic", "response has no answers map")
-    usage = inner.get("usage") or {}
     return ProviderResult(answers=answers, model=inner.get("model", model), vendor_ms=vendor_ms,
-                          input_tokens=usage.get("input_tokens"))
+                          input_tokens=input_tokens_from(inner.get("usage")))
 
 
 class HttpGenericProvider:
@@ -46,6 +45,8 @@ class HttpGenericProvider:
             accepts_state=True,
             self_hosted=True,
             data_leaves_network=False,
+            max_options=params.get("max_options"),
+            max_levels=params.get("max_levels"),
         )
         self.cost = CostModel(float(params.get("usd_per_m_input_tokens", 0.0)))
 
@@ -60,4 +61,4 @@ class HttpGenericProvider:
         async with httpx.AsyncClient(timeout=float(self.params.get("timeout_s", 10))) as client:
             resp = await post_with_retry(client, url, vendor=self.name, headers=headers,
                                          json=build_request(self.model, wav, questions, state))
-        return parse_response(resp.json(), self.model, int((time.perf_counter() - t0) * 1000))
+        return parse_response(json_body(resp, self.name), self.model, int((time.perf_counter() - t0) * 1000))

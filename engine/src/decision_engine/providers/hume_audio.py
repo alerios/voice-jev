@@ -8,7 +8,7 @@ import httpx
 
 from ..models import Question
 from .base import Capabilities, CostModel, ProviderError, ProviderResult, UnsupportedError
-from .http import input_tokens_from, post_with_retry, require_env
+from .http import input_tokens_from, json_body, post_with_retry, require_env
 
 URL = "https://api.cloud.hume.ai/v0/decisions/file"
 VENDOR = "hume_audio"
@@ -57,9 +57,12 @@ class HumeAudioProvider:
         self.capabilities = Capabilities(
             native_types=frozenset({"noul", "choice", "score"}), max_questions=MAX_QUESTIONS,
             min_seconds=1.0, max_seconds=300.0, accepts_state=True, self_hosted=False,
-            data_leaves_network=True, max_option_name=MAX_NAME, max_options=MAX_OPTIONS,
+            data_leaves_network=True, max_option_name=MAX_NAME, max_options=MAX_OPTIONS, max_levels=10,
         )
         self.cost = CostModel()  # price not published; see spike S4
+
+    def validate(self, questions: dict[str, Question]) -> None:
+        build_request(questions, None)
 
     async def decide(self, wav: bytes, seconds: float, questions: dict[str, Question], state: str | None) -> ProviderResult:
         request = build_request(questions, state)  # validates before any key or network use
@@ -70,4 +73,4 @@ class HumeAudioProvider:
                                          headers={"X-Hume-Api-Key": key},
                                          files={"request": (None, json.dumps(request), "application/json"),
                                                 "file": ("clip.wav", wav, "audio/wav")})
-        return parse_response(resp.json(), self.model, int((time.perf_counter() - t0) * 1000))
+        return parse_response(json_body(resp, VENDOR), self.model, int((time.perf_counter() - t0) * 1000))

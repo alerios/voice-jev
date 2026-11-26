@@ -7,7 +7,7 @@ import httpx
 
 from ..models import Question
 from .base import Capabilities, CostModel, ProviderError, ProviderResult
-from .http import input_tokens_from, post_with_retry, questions_json, require_env, wav_data_url
+from .http import input_tokens_from, json_body, post_with_retry, questions_json, require_env, wav_data_url
 
 URL = "https://api.cloudflare.com/client/v4/accounts/{account}/ai/run/@cf/cloudflare/clef-omni"
 VENDOR = "clef_omni"
@@ -39,7 +39,7 @@ class ClefOmniProvider:
             native_types=frozenset({"noul", "choice", "score"}), max_questions=64,
             min_seconds=float(params.get("min_seconds", 0.1)), max_seconds=300.0,
             accepts_state=True, self_hosted=False, data_leaves_network=True,
-            max_options=255,
+            max_options=255, max_levels=10,
         )
         self.cost = CostModel(usd_per_m_input_tokens=0.15, audio_tokens_per_second=13)
 
@@ -51,4 +51,4 @@ class ClefOmniProvider:
             resp = await post_with_retry(client, URL.format(account=account), vendor=VENDOR,
                                          headers={"Authorization": f"Bearer {token}"},
                                          json=build_request(self.model, wav, questions, state))
-        return parse_response(resp.json(), self.model, int((time.perf_counter() - t0) * 1000))
+        return parse_response(json_body(resp, VENDOR), self.model, int((time.perf_counter() - t0) * 1000))

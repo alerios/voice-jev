@@ -18,6 +18,7 @@ class Capabilities:
     data_leaves_network: bool
     max_option_name: int | None = None
     max_options: int | None = None
+    max_levels: int | None = None
 
     def as_dict(self) -> dict:
         d = self.__dict__.copy()

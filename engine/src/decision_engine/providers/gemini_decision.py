@@ -13,7 +13,7 @@ import httpx
 
 from ..models import Question
 from .base import Capabilities, CostModel, ProviderError, ProviderResult
-from .http import input_tokens_from, post_with_retry, questions_json, require_env
+from .http import input_tokens_from, json_body, post_with_retry, questions_json, require_env
 
 URL = "https://generativelanguage.googleapis.com/v1beta/decisions"
 VENDOR = "gemini_decision"
@@ -45,7 +45,7 @@ class GeminiDecisionProvider:
             native_types=frozenset({"noul", "choice", "score"}), max_questions=1000,
             min_seconds=float(params.get("min_seconds", 0.1)), max_seconds=600.0,
             accepts_state=True, self_hosted=False, data_leaves_network=True,
-            max_options=255,
+            max_options=255, max_levels=255,
         )
         self.cost = CostModel(usd_per_m_input_tokens=0.10)
 
@@ -56,4 +56,4 @@ class GeminiDecisionProvider:
             resp = await post_with_retry(client, self.params.get("url", URL), vendor=VENDOR,
                                          headers={"x-goog-api-key": key},
                                          json=build_request(self.model, wav, questions, state))
-        return parse_response(resp.json(), self.model, int((time.perf_counter() - t0) * 1000))
+        return parse_response(json_body(resp, VENDOR), self.model, int((time.perf_counter() - t0) * 1000))

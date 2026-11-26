@@ -17,6 +17,20 @@ class BadAudioError(Exception):
     pass
 
 
+def check_questions(questions, caps) -> None:
+    """Capability checks run before the call and fail loudly with 422."""
+    for qid, q in questions.items():
+        if q.type == "choice":
+            if caps.max_options is not None and len(q.options) > caps.max_options:
+                raise UnsupportedError(f"question {qid}: {len(q.options)} options, provider allows {caps.max_options}")
+            if caps.max_option_name is not None:
+                for name in q.options:
+                    if len(name) > caps.max_option_name:
+                        raise UnsupportedError(f"question {qid}: option name longer than {caps.max_option_name} chars")
+        elif q.type == "score" and caps.max_levels is not None and len(q.options) > caps.max_levels:
+            raise UnsupportedError(f"question {qid}: {len(q.options)} score levels, provider allows {caps.max_levels}")
+
+
 async def decide(req: DecideRequest, profile: Profile, provider: DecisionProvider) -> DecideResponse:
     t0 = time.perf_counter()
     caps = provider.capabilities
@@ -37,12 +51,16 @@ async def decide(req: DecideRequest, profile: Profile, provider: DecisionProvide
         extras = set(profile.params.get("extras", []))
         questions = {k: v for k, v in questions.items() if k not in extras} or questions
 
+    check_questions(questions, caps)
     native, back = to_native(questions, caps.native_types)
+    parts = chunks(native, caps.max_questions)
+    validate = getattr(provider, "validate", None)
+    if validate is not None:  # adapter-specific limits, checked for every chunk before any call
+        for part in parts:
+            validate(part)
     wav = to_wav(clip)
     state = req.state if caps.accepts_state else None
-    results = await asyncio.gather(
-        *(provider.decide(wav, clip.seconds, part, state) for part in chunks(native, caps.max_questions))
-    )
+    results = await asyncio.gather(*(provider.decide(wav, clip.seconds, part, state) for part in parts))
 
     t_norm = time.perf_counter()
     raw: dict[str, dict] = {}
