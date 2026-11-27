@@ -14,6 +14,7 @@ import re
 import tempfile
 import threading
 import time
+from concurrent.futures import TimeoutError as FutureTimeout
 
 from ..models import Question
 from .base import Capabilities, CostModel, ProviderError, ProviderResult, UnsupportedError
@@ -21,15 +22,16 @@ from .base import Capabilities, CostModel, ProviderError, ProviderResult, Unsupp
 VENDOR = "duplexjev"
 SPACE = "BitKnight/DuplexJev"
 MAX_OPTIONS = 26
-SEPARATORS = ("|", ";", "·", "\n", "\r")
+LINE_BREAKERS = ("|", "\n", "\r")  # split the "id | question | options" line
+OPTION_BREAKERS = LINE_BREAKERS + (";", "·")  # also split the option list or the result cell
 _PCT = re.compile(r"^(.*\S)\s+(\d+(?:\.\d+)?)%$")
 _GPU_MS = re.compile(r"\*\*(\d+)\s*ms\*\*")
 _QUOTA = ("quota", "exceeded your")
 
 
-def _clean(text: str, what: str) -> str:
+def _clean(text: str, what: str, forbidden: tuple[str, ...] = LINE_BREAKERS) -> str:
     text = text.strip()
-    for sep in SEPARATORS:
+    for sep in forbidden:
         if sep in text:
             raise UnsupportedError(f"{what} contains {sep!r}, which the DuplexJev question table cannot carry")
     if not text:
@@ -48,12 +50,16 @@ def build_table(questions: dict[str, Question], option_text: str = "description"
             raise UnsupportedError(f"question {qid}: {len(q.options)} options, DuplexJev allows {MAX_OPTIONS}")
         texts: dict[str, str] = {}
         for name, desc in q.criteria.items():
-            label = _clean(desc if option_text == "description" else name, f"question {qid} option {name}")
+            label = _clean(desc if option_text == "description" else name, f"question {qid} option {name}",
+                           OPTION_BREAKERS)
             if label in texts:
                 raise UnsupportedError(f"question {qid}: two options share the text {label!r}")
             texts[label] = name
-        lines.append(f"{_clean(qid, 'question id')} | {_clean(q.instructions, f'question {qid}')} | {'; '.join(texts)}")
-        back[qid] = texts
+        sent_id = _clean(qid, "question id")
+        if sent_id in back:
+            raise UnsupportedError(f"question ids {qid!r} collide once trimmed")
+        lines.append(f"{sent_id} | {_clean(q.instructions, f'question {qid}')} | {'; '.join(texts)}")
+        back[sent_id] = texts
     return "\n".join(lines), back
 
 
@@ -75,7 +81,11 @@ def parse_table(df, back: dict[str, dict[str, str]]) -> dict[str, dict]:
         texts = back.get(qid)
         if texts is None or answer not in texts:
             continue  # unknown row or answer -> normalisation turns the missing answer into a refusal
-        probs = {texts[answer]: _pct(row[2]) or 0.0}
+        top = _pct(row[2])
+        if top is None:  # no readable confidence: keep the Space's pick, let normalisation one-hot it
+            answers[qid] = {"type": "choice", "choice": texts[answer]}
+            continue
+        probs = {texts[answer]: top}
         for part in str(row[3] if len(row) > 3 else "").split("·"):
             m = _PCT.match(part.strip())
             if m and m.group(1) in texts:
@@ -121,8 +131,13 @@ class DuplexJevProvider:
         with tempfile.NamedTemporaryFile(suffix=".wav") as f:
             f.write(wav)
             f.flush()
-            return self._get_client().predict(handle_file(f.name), self.params.get("lang", "en"), text,
-                                              int(self.params.get("n_perm", 1)), api_name="/decide")
+            job = self._get_client().submit(handle_file(f.name), self.params.get("lang", "en"), text,
+                                            int(self.params.get("n_perm", 1)), api_name="/decide")
+            try:
+                return job.result(timeout=float(self.params.get("timeout_s", 30)))
+            except FutureTimeout as e:
+                job.cancel()
+                raise ProviderError("timeout", 502, True, VENDOR, "Space did not answer in time") from e
 
     def _predict_with_retry(self, wav: bytes, text: str):
         attempts = int(self.params.get("max_attempts", 3))
@@ -138,6 +153,8 @@ class DuplexJevProvider:
                     raise ProviderError("quota_exceeded", 429, False, VENDOR, msg) from e
                 if attempt == attempts:
                     raise ProviderError("vendor_error", 502, True, VENDOR, msg) from e
+                with self._lock:
+                    self._client = None  # reconnect: the Space may have restarted or been rebuilt
                 time.sleep(wait * attempt)
 
     async def decide(self, wav: bytes, seconds: float, questions: dict[str, Question], state: str | None) -> ProviderResult:

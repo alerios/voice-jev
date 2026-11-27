@@ -25,18 +25,36 @@ class FakeClient:
         self.outcomes = list(outcomes)
         self.calls = []
 
-    def predict(self, audio, lang, text, n_perm, api_name):
+    def submit(self, audio, lang, text, n_perm, api_name):
         self.calls.append({"audio": audio, "lang": lang, "text": text, "n_perm": n_perm, "api_name": api_name})
-        out = self.outcomes.pop(0)
-        if isinstance(out, Exception):
-            raise out
-        return out
+        return FakeJob(self.outcomes.pop(0))
+
+
+class FakeJob:
+    def __init__(self, out):
+        self.out = out
+        self.timeout = None
+        self.cancelled = False
+
+    def result(self, timeout=None):
+        self.timeout = timeout
+        if isinstance(self.out, Exception):
+            raise self.out
+        return self.out
+
+    def cancel(self):
+        self.cancelled = True
 
 
 def provider(outcomes, **params):
     p = build_provider("duplexjev", None, {"retry_wait_s": 0, **params})
     fake = FakeClient(outcomes)
-    p.client_factory = lambda: fake
+    p.connects = 0
+
+    def factory():
+        p.connects += 1
+        return fake
+    p.client_factory = factory
     return p, fake
 
 
@@ -149,3 +167,37 @@ def test_profile_exists():
     from decision_engine.profiles import load_profiles
     profiles = load_profiles(Path(__file__).resolve().parents[1] / "profiles.yaml")
     assert profiles["duplexjev-hf"].provider == "duplexjev"
+
+
+def test_semicolons_and_dots_are_fine_in_question_text():
+    q = Question(type="choice", instructions="Busy; or a callback · later?", criteria={"x": "X", "y": "Y"})
+    text, _ = build_table({"who": q})
+    assert "Busy; or a callback · later?" in text
+
+
+def test_question_id_is_keyed_as_sent():
+    text, back = build_table({" who ": WHO})
+    assert text.startswith("who | ") and "who" in back
+
+
+def test_unreadable_top_percentage_keeps_the_spaces_choice():
+    _, back = build_table({"who": WHO})
+    df = {"data": [["who", "A voicemail greeting", "n/a", "A live human 30% · Anything else 0%"]]}
+    a = parse_table(df, back)["who"]
+    assert a == {"type": "choice", "choice": "machine"}
+
+
+async def test_space_call_has_a_timeout():
+    from concurrent.futures import TimeoutError as FutTimeout
+    p, fake = provider([FutTimeout()], timeout_s=7)
+    with pytest.raises(ProviderError) as e:
+        await p.decide(b"RIFF", 1.0, {"who": WHO}, None)
+    assert (e.value.code, e.value.status, e.value.retryable) == ("timeout", 502, True)
+    assert len(fake.calls) == 1  # a timeout is not retried: it already spent the caller's budget
+
+
+async def test_client_is_rebuilt_after_a_failure():
+    df = {"data": [["who", "A live human", "99%", ""]]}
+    p, fake = provider([RuntimeError("Space restarted"), (md(), df)])
+    await p.decide(b"RIFF", 1.0, {"who": WHO}, None)
+    assert p.connects == 2
