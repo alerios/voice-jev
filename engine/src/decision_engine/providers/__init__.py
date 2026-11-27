@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from .base import DecisionProvider
 from .clef_omni import ClefOmniProvider
+from .duplexjev import DuplexJevProvider
 from .gemini_decision import GeminiDecisionProvider
 from .http_generic import HttpGenericProvider
 from .hume_audio import HumeAudioProvider
@@ -14,6 +15,7 @@ REGISTRY: dict[str, type] = {
     "gemini_decision": GeminiDecisionProvider,
     "clef_omni": ClefOmniProvider,
     "hume_audio": HumeAudioProvider,
+    "duplexjev": DuplexJevProvider,
 }
 
 

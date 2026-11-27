@@ -15,6 +15,13 @@ clef-default:
 hume-default:
   provider: hume_audio
 
+duplexjev-hf:
+  # DuplexJev via the public Hugging Face Space (free ZeroGPU quota; HF_TOKEN raises it).
+  # Weights CC BY-NC 4.0: internal evaluation only. The mainland-China trial API is not used.
+  provider: duplexjev
+  model: BitKnight/DuplexJev
+  params: {lang: en, option_text: description, max_attempts: 3}
+
 local-generic:
   provider: http_generic
   model: local

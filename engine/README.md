@@ -34,6 +34,7 @@ uv run decide-smoke --profile mock-default \
 | `gemini_decision` | `GEMINI_API_KEY` | field names to confirm on first real call (spike S4) |
 | `clef_omni` | `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN` | Workers AI |
 | `hume_audio` | `HUME_API_KEY` | ≤ 20 questions, option names ≤ 50 chars, clip ≥ 1 s |
+| `duplexjev` | `HF_TOKEN` (optional, raises the free GPU quota) | Hugging Face Space `BitKnight/DuplexJev`; choice-only (noul/score emulated), ≤ 16 questions, ≤ 26 options, no pipe, semicolon, middle dot or newline in question or option text; no state; CC BY-NC weights, evaluation only |
 | `http_generic` | `HTTP_GENERIC_URL` (+ optional `api_key_env`) | System One passthrough for localhost / future Bedrock |
 
 Adding a vendor: one `providers/<name>.py` (with `build_request` / `parse_response`),
