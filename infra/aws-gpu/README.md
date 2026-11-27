@@ -1,7 +1,8 @@
 # Self-hosted decision model on an AWS GPU (Decibel)
 
-A disposable GPU box for testing [Decagon Decibel-30B-A3B-v0](https://huggingface.co/decagon-ai/Decibel-30B-A3B-v0)
-through the Decision Engine's `http_generic` provider. It is built to be short-lived:
+A disposable GPU box for testing self-hosted decision models through the Decision Engine's `http_generic` provider:
+[Decagon Decibel-30B-A3B-v0](https://huggingface.co/decagon-ai/Decibel-30B-A3B-v0) (`MODEL=decibel`, the default) or
+[Cloudflare Clef-omni](https://huggingface.co/Cloudflare/clef-omni) (`MODEL=clef-omni ./up.sh`, profile `clef-omni-aws`). It is built to be short-lived:
 **it deletes itself**, and `down.sh` removes everything it created.
 
 ## What gets created
@@ -44,7 +45,7 @@ cp config.env.example config.env     # fill in profile, region, VPC, private sub
 ./status.sh                          # repeat until "decibel active" and /healthz answers (~15–30 min)
 ./tunnel.sh                          # terminal 1: localhost:9100 -> box:8000
 cd ../../engine                      # terminal 2:
-uv run decide-smoke --profile decibel-aws --audio ../data/clips/amd/voicemail.wav --questions questions/amd.yaml
+uv run decide-smoke --profile decibel-aws --audio ../data/clips/amd/voicemail.wav --questions questions/amd.yaml   # or --profile clef-omni-aws
 cd ../infra/aws-gpu && ./down.sh     # when done; ./down.sh --all also removes the IAM roles
 ```
 

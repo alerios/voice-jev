@@ -18,8 +18,9 @@ summary = json.loads((HERE / "summary-2026-11-27.json").read_text())
 GROUPS = {
     "Hosted API": ["Gemini Decision 1", "Cloudflare Clef-omni"],
     "Free trial API": ["DuplexJev-32B-Para"],
-    "Self-hosted, AWS GPU": ["Decagon Decibel-30B-A3B", "shlv/AudioJev-3B"],
+    "Self-hosted, AWS GPU": ["Decagon Decibel-30B-A3B", "shlv/AudioJev-3B", "Clef-omni, self-hosted"],
 }
+CLEF_API, CLEF_SELF = "Cloudflare Clef-omni", "Clef-omni, self-hosted"
 THEMES = {
     "light": dict(bg="#ffffff", ink="#191919", ink2="#5c5c5c", ink3="#8a8a8a", grid="#e9e9ec",
                   zone="#e8f3fb", zone_ink="#2b6cb0",
@@ -31,7 +32,8 @@ THEMES = {
 # Label placement per point: (dx, dy, anchor) in px from the dot, hand-set to avoid collisions.
 LABEL = {
     # dy is the name's baseline; the stats line sits 24 px lower. Above the dot: both lines clear the whisker.
-    "Cloudflare Clef-omni": (-18, -42, "end"),
+    "Cloudflare Clef-omni": (-18, -66, "end"),   # three lines: name, API, self-hosted
+    "Clef-omni, self-hosted": (16, -16, "start"),  # small tag only
     "Gemini Decision 1": (18, 34, "start"),
     "DuplexJev-32B-Para": (18, 34, "start"),
     "Decagon Decibel-30B-A3B": (-18, -42, "end"),
@@ -79,7 +81,7 @@ def render(theme: str) -> str:
     # Sweet-spot zone: under 1.5 s and above 90 %
     zx, zy = sx(0.3), sy(100)
     o.append(f'<rect x="{zx}" y="{zy}" width="{sx(1.5) - zx}" height="{sy(90) - zy}" rx="10" fill="{c["zone"]}"/>')
-    o.append(f'<text x="{zx + 16}" y="{zy + 30}" font-size="17" font-weight="600" fill="{c["zone_ink"]}" '
+    o.append(f'<text x="{zx + 16}" y="{sy(90) - 16}" font-size="17" font-weight="600" fill="{c["zone_ink"]}" '
              f'letter-spacing="1.2">FAST AND RIGHT</text>')
     # Grid + axes
     for v in (75, 80, 85, 90, 95, 100):
@@ -107,14 +109,25 @@ def render(theme: str) -> str:
                      f'stroke-width="2" stroke-opacity="0.55" stroke-linecap="round"/>')
             o.append(f'<circle cx="{x}" cy="{y}" r="13" fill="{col}" stroke="{c["bg"]}" stroke-width="3"/>')
             dx, dy, anchor = LABEL[v]
+            if v == CLEF_SELF:  # labelled inside the Clef-omni block; the dot only gets a small tag
+                o.append(f'<text x="{x + dx}" y="{y + dy}" font-size="16" font-weight="600" text-anchor="{anchor}" '
+                         f'fill="{c["ink2"]}">self-hosted</text></g>')
+                continue
+            name = v
+            lines = [f'{s["score"]:.0f}% · {s["correct"]}/{s["questions"]} correct · {s["median_s"]:.2f} s']
+            if v == CLEF_API:
+                t = summary[CLEF_SELF]
+                lines = [f'API: {lines[0]}',
+                         f'self-hosted: {t["score"]:.0f}% · {t["correct"]}/{t["questions"]} correct · {t["median_s"]:.2f} s']
             o.append(f'<text x="{x + dx}" y="{y + dy}" font-size="21" font-weight="700" text-anchor="{anchor}" '
-                     f'fill="{c["ink"]}">{esc(v)}</text>')
-            o.append(f'<text x="{x + dx}" y="{y + dy + 24}" font-size="17" text-anchor="{anchor}" fill="{c["ink2"]}" '
-                     f'style="font-variant-numeric: tabular-nums">{s["score"]:.0f}% · {s["correct"]}/{s["questions"]} '
-                     f'correct · {s["median_s"]:.2f} s</text></g>')
+                     f'fill="{c["ink"]}">{esc(name)}</text>')
+            for li, line in enumerate(lines):
+                o.append(f'<text x="{x + dx}" y="{y + dy + 24 * (li + 1)}" font-size="17" text-anchor="{anchor}" '
+                         f'fill="{c["ink2"]}" style="font-variant-numeric: tabular-nums">{esc(line)}</text>')
+            o.append('</g>')
     # Footnote
     notes = ["Bars show the fastest and slowest clip. Times include the network from the test laptop: DuplexJev ran on its free",
-             "trial API in mainland China, and Decibel and AudioJev through an SSM tunnel to one AWS g7e.4xlarge (plain Transformers).",
+             "trial API in mainland China; Decibel, AudioJev and Clef-omni (self-hosted) through an SSM tunnel to one AWS g7e.4xlarge.",
              "Six clips is a smoke test, not a benchmark.  github.com/alerios/voice-jev"]
     for i, n in enumerate(notes):
         o.append(f'<text x="{L - 70}" y="{H - 44 + i * 22 - 22}" font-size="15" fill="{c["ink3"]}">{esc(n)}</text>')

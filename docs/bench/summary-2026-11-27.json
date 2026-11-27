@@ -38,5 +38,13 @@
   "median_s": 0.59,
   "min_s": 0.35,
   "max_s": 1.63
+ },
+ "Clef-omni, self-hosted": {
+  "questions": 12,
+  "correct": 12,
+  "score": 95.1,
+  "median_s": 1.13,
+  "min_s": 0.97,
+  "max_s": 3.07
  }
 }

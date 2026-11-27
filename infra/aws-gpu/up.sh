@@ -25,8 +25,23 @@ SG=$(aws ec2 create-security-group --group-name "voice-jev-gpu-$(date +%s)" --de
   --vpc-id "$VPC_ID" --tag-specifications 'ResourceType=security-group,Tags=[{Key=project,Value=voice-jev}]' --query GroupId --output text)
 echo "SG=$SG" > "$STATE"
 
-UD=$(sed -e "s/__TTL_MIN__/$TTL_MIN/" -e "s/__REVISION__/$REVISION/" \
-         -e "s|__SERVER_B64__|$(base64 -w0 "$D/decibel_server.py")|" "$D/user-data.sh.tpl")
+# Which model to serve: MODEL=decibel (default) or MODEL=clef-omni, from config.env or the environment.
+MODEL=${MODEL:-decibel}
+case "$MODEL" in
+  decibel)   REPO=decagon-ai/Decibel-30B-A3B-v0; REV=${REVISION:-75e3e50ed25d10fa7d1f7a1b57133ba261947e33}; PY=3.11
+             SERVER=decibel_server.py; PIP='uv pip install -p .venv -r "$M/requirements.txt" fastapi "uvicorn[standard]"' ;;
+  clef-omni) REPO=Cloudflare/clef-omni; REV=${CLEF_REVISION:-189097bdeaaaea246bd876310d4ae30f9a50415a}; PY=3.12
+             SERVER=clef_server.py; PIP='uv pip install -p .venv "torch==2.11.0" torchvision "transformers==5.10.2" accelerate safetensors pillow av soundfile numpy fastapi "uvicorn[standard]"' ;;
+  *) echo "Unknown MODEL=$MODEL (use decibel or clef-omni)"; exit 1 ;;
+esac
+UD=$(TTL_MIN="$TTL_MIN" MODEL="$MODEL" REPO="$REPO" REV="$REV" PY="$PY" PIP="$PIP" SERVER="$D/$SERVER" TPL="$D/user-data.sh.tpl" python3 -c '
+import base64, os
+t = open(os.environ["TPL"]).read()
+for k, v in {"__TTL_MIN__": os.environ["TTL_MIN"], "__MODEL_NAME__": os.environ["MODEL"], "__MODEL_REPO__": os.environ["REPO"],
+             "__REVISION__": os.environ["REV"], "__PYTHON__": os.environ["PY"], "__PIP_INSTALL__": os.environ["PIP"],
+             "__SERVER_B64__": base64.b64encode(open(os.environ["SERVER"], "rb").read()).decode()}.items():
+    t = t.replace(k, v)
+print(t)')
 IID=""
 for SUBNET in $SUBNET_ID; do   # SUBNET_ID may list several subnets; the first with capacity wins
 IID=$(aws ec2 run-instances --image-id "$AMI" --instance-type "$INSTANCE_TYPE" --subnet-id "$SUBNET" \
@@ -34,7 +49,7 @@ IID=$(aws ec2 run-instances --image-id "$AMI" --instance-type "$INSTANCE_TYPE" -
   --instance-initiated-shutdown-behavior terminate --metadata-options HttpTokens=required \
   --block-device-mappings 'DeviceName=/dev/sda1,Ebs={VolumeSize=200,VolumeType=gp3,Throughput=500,Iops=6000,DeleteOnTermination=true,Encrypted=true}' \
   --user-data "$UD" \
-  --tag-specifications "ResourceType=instance,Tags=[{Key=Name,Value=voice-jev-decibel},{Key=project,Value=voice-jev},{Key=expires-at,Value=$EXPIRES},{Key=owner,Value=$OWNER_TAG}]" \
+  --tag-specifications "ResourceType=instance,Tags=[{Key=Name,Value=voice-jev-$MODEL},{Key=project,Value=voice-jev},{Key=expires-at,Value=$EXPIRES},{Key=owner,Value=$OWNER_TAG}]" \
                        'ResourceType=volume,Tags=[{Key=project,Value=voice-jev}]' \
   --query 'Instances[0].InstanceId' --output text 2>"$D/.launch-err") && break
 echo "No capacity or error in $SUBNET: $(tail -c 200 "$D/.launch-err")"
@@ -57,5 +72,5 @@ aws events put-targets --rule "$RULE" --targets "Id=terminate,Arn=arn:aws:events
 echo "RULE=$RULE" >> "$STATE"
 AT=$(date -u -d "+${REAPER_HOURS} hour" +%FT%TZ)
 echo "EXPIRES=$EXPIRES" >> "$STATE"
-echo "Launched $IID ($INSTANCE_TYPE). Hard TTL: $EXPIRES. Backstop reaper: $AT UTC. Idle alarm: 45 min < 2% CPU."
+echo "Launched $IID ($INSTANCE_TYPE, $MODEL). Hard TTL: $EXPIRES. Backstop reaper: $AT UTC. Idle alarm: 45 min < 2% CPU."
 echo "Setup (download ~64 GB + model load) takes ~15-30 min. Watch with: $D/status.sh"

@@ -32,6 +32,15 @@ decibel-aws:
     max_seconds: 30
     timeout_s: 60
 
+clef-omni-aws:
+  # Cloudflare's open Clef-omni weights on a disposable AWS GPU (infra/aws-gpu, MODEL=clef-omni), via ./tunnel.sh.
+  provider: http_generic
+  model: clef-omni
+  params:
+    url: http://localhost:9100/v1/systemone
+    max_seconds: 300
+    timeout_s: 60
+
 local-generic:
   provider: http_generic
   model: local
