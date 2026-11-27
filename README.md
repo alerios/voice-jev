@@ -22,7 +22,7 @@ asks the decision model a few closed questions and branches on the answer.
 
 | Part | State |
 |---|---|
-| [Decision Engine](engine/) | **Working.** `POST /v1/decide`, six providers, 88 unit tests, verified live against Cloudflare Clef-omni and DuplexJev |
+| [Decision Engine](engine/) | **Working.** `POST /v1/decide`, six providers, 88 unit tests, verified live against Gemini Decision 1, Cloudflare Clef-omni and DuplexJev |
 | Bench (accuracy, calibration, latency, cost per provider) | Planned |
 | Media bridge vendor (streams call audio, voice activity detection, barge-in, TTS playback) | Planned |
 | Dialogue runtime (state machine, question sets per turn, call logs) | Planned |
@@ -36,7 +36,7 @@ Live calls to Cloudflare Clef-omni through the engine's HTTP API:
 - **Appointment confirmation** (`engine/questions/in_confirm.yaml`) on three synthetic caller replies, asking one multiple-choice, one yes/no and one score question in a single call.
 
 Full video: [docs/demo/voice-jev-demo.mp4](docs/demo/voice-jev-demo.mp4). Re-record with
-[docs/demo/record_demo.py](docs/demo/record_demo.py); clips stay in the gitignored `data/clips/`.
+[docs/demo/record_demo.py](docs/demo/record_demo.py). The clips are in [data/clips/](data/clips/); spoken personal data (a phone number in one voicemail greeting) is silenced.
 
 ## Architecture
 

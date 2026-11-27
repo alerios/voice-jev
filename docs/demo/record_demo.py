@@ -5,8 +5,8 @@ Two question sets, both from engine/questions/:
   1. amd.yaml        who or what answered an outbound call (one choice question)
   2. in_confirm.yaml an appointment-confirmation turn (choice + yes/no + score)
 
-Clips are never committed. Put them in data/clips/ (gitignored):
-  data/clips/amd/*.wav        your own answering-machine / screener / person recordings
+Clips live in data/clips/ and are committed, so redact personal data first:
+  data/clips/amd/*.wav        answering-machine / screener recordings (spoken numbers silenced)
   data/clips/confirm/*.wav    generated here with espeak-ng if missing (synthetic speech)
 
 Needs: uv, jq, espeak-ng, ffmpeg, agg, the vendor keys in .env, and a

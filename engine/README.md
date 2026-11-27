@@ -106,7 +106,7 @@ Callers only ever reference profile names.
 | Provider | Env vars | Notes |
 |---|---|---|
 | `mock` | none | Deterministic per clip; `fixed`, `latency_ms`, `max_questions`, `min_seconds` params |
-| `gemini_decision` | `GEMINI_API_KEY` | Google Gemini Decision API; field names still to confirm on a live call |
+| `gemini_decision` | `GEMINI_API_KEY` | Google Gemini Decision API; verified live. Gemini returns its own `score` for score questions, which can differ from the expected value of its probabilities |
 | `clef_omni` | `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN` | Cloudflare Workers AI `@cf/cloudflare/clef-omni`; verified live |
 | `hume_audio` | `HUME_API_KEY` | Hume Audio Decisions; ≤ 20 questions, option names ≤ 50 chars, clip ≥ 1 s |
 | `duplexjev` | `HF_TOKEN` (optional, raises the free GPU quota) | DuplexJev through the public Hugging Face Space `BitKnight/DuplexJev`; choice-only (noul/score emulated), ≤ 16 questions, ≤ 26 options, no pipe, semicolon, middle dot or newline in option text; no context text. Weights are CC BY-NC: evaluation only |

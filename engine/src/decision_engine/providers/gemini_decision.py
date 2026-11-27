@@ -1,8 +1,7 @@
 """Google Gemini Decision 1 (Decisions API).
 
-Field names follow the vendor's public docs; they were read through a
-summariser, so confirm them on the first real call. All wire mapping is
-in build_request / parse_response.
+Field names follow the vendor's public docs and were confirmed on live calls.
+All wire mapping is in build_request / parse_response.
 """
 from __future__ import annotations
 
