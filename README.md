@@ -48,10 +48,15 @@ Five audio decision models, the same 12 closed questions on 6 phone clips (8 kHz
 | Decagon Decibel-30B-A3B | self-hosted, AWS g7e.4xlarge | 11 / 12 | 87% | 3.48 s |
 | shlv/AudioJev-3B | self-hosted, AWS g7e.4xlarge | 10 / 12 | 81% | 0.59 s |
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/bench/per-clip-dark.svg">
+  <img alt="Per-clip table: each model's answer, probability on the right answer and time for each of the six clips" src="docs/bench/per-clip.svg">
+</picture>
+
 - **Accuracy score** is the probability the model put on the right answer, averaged over the 12 questions, so a hesitant right answer counts for less than a confident one. For yes/no and frustration questions, the right side of 0.5 (calm or mild against high or angry) counts as right.
 - **Time** is end to end from the test laptop, so it includes the network. Decibel ran on the publisher’s plain Transformers path, not their optimised runtime (121 ms on an H200), through an SSM tunnel.
 - **Misses:** Decibel read “Friday is no good, could we do Monday?” as declining (0.60) rather than changing (0.40). AudioJev answered “wants a human” with about 1.00 for every caller.
-- **Six clips is a smoke test, not a benchmark.** Per-question results are in [docs/bench/results-2026-11-27.csv](docs/bench/results-2026-11-27.csv); `python3 docs/bench/make_chart.py` redraws the chart.
+- **Six clips is a smoke test, not a benchmark.** Per-question results are in [docs/bench/results-2026-11-27.csv](docs/bench/results-2026-11-27.csv); `python3 docs/bench/make_chart.py` and `make_table.py` redraw both images.
 
 ## Demo
 
