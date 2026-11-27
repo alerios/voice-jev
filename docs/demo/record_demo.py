@@ -7,7 +7,8 @@ Two question sets, both from engine/questions/:
 
 Clips live in data/clips/ and are committed, so redact personal data first:
   data/clips/amd/*.wav        answering-machine / screener recordings (spoken numbers silenced)
-  data/clips/confirm/*.wav    generated here with espeak-ng if missing (synthetic speech)
+  data/clips/confirm/*.wav    synthetic callers made with Qwen3-TTS 0.6B CustomVoice (expressive
+                              delivery); regenerated with espeak-ng only if missing
 
 Needs: uv, jq, espeak-ng, ffmpeg, agg, the vendor keys in .env, and a
 CastRecorder module (asciicast writer) on CAST_RECORDER_DIR.
@@ -34,7 +35,7 @@ PORT = 8088
 
 CONFIRM_LINES = {
     "yes-book-it": "Yes, Friday at two works for me. Please book it.",
-    "different-day": "Friday is no good. Could we do Monday morning instead?",
+    "different-day": "Hmm, Friday is no good for me. Could we do Monday morning instead?",
     "angry-wants-human": "No! I have told you three times already. Put me through to a real person, now!",
 }
 
@@ -121,7 +122,7 @@ def main() -> None:
         rec.run_command("sed -n '/^state:/,$p' questions/in_confirm.yaml", cwd=str(ENGINE))
         rec.pause(2.0)
         for name, text in CONFIRM_LINES.items():
-            rec.show_comment(f'caller says: "{text}" (synthetic voice)')
+            rec.show_comment(f'caller says: "{text}" (synthetic voice, Qwen3-TTS)')
             rec.run_command(decide_cmd(args.profile, CLIPS / "confirm" / f"{name}.wav", "in_confirm.yaml"),
                             cwd=str(ENGINE), timeout=60)
             rec.pause(1.5)

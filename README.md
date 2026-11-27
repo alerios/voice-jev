@@ -33,7 +33,7 @@ asks the decision model a few closed questions and branches on the answer.
 
 Live calls to Cloudflare Clef-omni through the engine's HTTP API:
 - **Answering-machine detection** (`engine/questions/amd.yaml`) on three phone recordings.
-- **Appointment confirmation** (`engine/questions/in_confirm.yaml`) on three synthetic caller replies, asking one multiple-choice, one yes/no and one score question in a single call.
+- **Appointment confirmation** (`engine/questions/in_confirm.yaml`) on three synthetic caller replies (Qwen3-TTS with expressive delivery: warm, hesitant, angry), asking one multiple-choice, one yes/no and one score question in a single call.
 
 Full video: [docs/demo/voice-jev-demo.mp4](docs/demo/voice-jev-demo.mp4). Re-record with
 [docs/demo/record_demo.py](docs/demo/record_demo.py). The clips are in [data/clips/](data/clips/); spoken personal data (a phone number in one voicemail greeting) is silenced.
