@@ -1,0 +1,61 @@
+vendor,clip,question,answer,correct,p_correct,ms
+Gemini Decision 1,screener,who,screener,True,0.9568,1507
+Gemini Decision 1,voicemail-after-ringtone,who,machine,True,0.9627,1364
+Gemini Decision 1,voicemail,who,machine,True,0.9395,1088
+Gemini Decision 1,angry-wants-human,confirm,no,True,0.9664,1094
+Gemini Decision 1,angry-wants-human,wants_human,yes,True,0.9554,1094
+Gemini Decision 1,angry-wants-human,frustration,angry,True,0.9747,1094
+Gemini Decision 1,different-day,confirm,change,True,0.7242,1066
+Gemini Decision 1,different-day,wants_human,no,True,0.9414,1066
+Gemini Decision 1,different-day,frustration,calm,True,0.9295,1066
+Gemini Decision 1,yes-book-it,confirm,yes,True,0.9936,1135
+Gemini Decision 1,yes-book-it,wants_human,no,True,0.947,1135
+Gemini Decision 1,yes-book-it,frustration,calm,True,0.9859,1135
+Cloudflare Clef-omni,screener,who,screener,True,0.929,1553
+Cloudflare Clef-omni,voicemail-after-ringtone,who,machine,True,0.9146,1338
+Cloudflare Clef-omni,voicemail,who,machine,True,0.9187,1060
+Cloudflare Clef-omni,angry-wants-human,confirm,no,True,0.8228,866
+Cloudflare Clef-omni,angry-wants-human,wants_human,yes,True,0.9711,866
+Cloudflare Clef-omni,angry-wants-human,frustration,angry,True,0.9898,866
+Cloudflare Clef-omni,different-day,confirm,change,True,0.9044,714
+Cloudflare Clef-omni,different-day,wants_human,no,True,0.9937,714
+Cloudflare Clef-omni,different-day,frustration,calm,True,0.9947,714
+Cloudflare Clef-omni,yes-book-it,confirm,yes,True,0.9768,917
+Cloudflare Clef-omni,yes-book-it,wants_human,no,True,0.984,917
+Cloudflare Clef-omni,yes-book-it,frustration,calm,True,0.996,917
+Decagon Decibel-30B-A3B,screener,who,screener,True,0.9902,3820
+Decagon Decibel-30B-A3B,voicemail-after-ringtone,who,machine,True,0.9655,2792
+Decagon Decibel-30B-A3B,voicemail,who,machine,True,0.9657,1829
+Decagon Decibel-30B-A3B,angry-wants-human,confirm,no,True,0.8194,3886
+Decagon Decibel-30B-A3B,angry-wants-human,wants_human,yes,True,0.9705,3886
+Decagon Decibel-30B-A3B,angry-wants-human,frustration,high,True,0.9788,3886
+Decagon Decibel-30B-A3B,different-day,confirm,no,False,0.4034,3477
+Decagon Decibel-30B-A3B,different-day,wants_human,no,True,0.6916,3477
+Decagon Decibel-30B-A3B,different-day,frustration,mild,True,0.9345,3477
+Decagon Decibel-30B-A3B,yes-book-it,confirm,yes,True,0.999,3478
+Decagon Decibel-30B-A3B,yes-book-it,wants_human,no,True,0.9089,3478
+Decagon Decibel-30B-A3B,yes-book-it,frustration,calm,True,0.8478,3478
+DuplexJev-32B-Para,voicemail-after-ringtone,who,machine,True,0.9941,3640
+DuplexJev-32B-Para,voicemail,who,machine,True,0.9981,2215
+DuplexJev-32B-Para,angry-wants-human,confirm,no,True,0.9994,2350
+DuplexJev-32B-Para,angry-wants-human,wants_human,yes,True,0.9999,2350
+DuplexJev-32B-Para,angry-wants-human,frustration,high,True,0.9974,2350
+DuplexJev-32B-Para,different-day,confirm,change,True,0.9963,2031
+DuplexJev-32B-Para,different-day,wants_human,no,True,0.9975,2031
+DuplexJev-32B-Para,different-day,frustration,mild,True,0.9437,2031
+DuplexJev-32B-Para,yes-book-it,confirm,yes,True,0.9999,2363
+DuplexJev-32B-Para,yes-book-it,wants_human,no,True,0.9988,2363
+DuplexJev-32B-Para,yes-book-it,frustration,calm,True,0.9795,2363
+DuplexJev-32B-Para,screener,who,screener,True,0.999,2660
+shlv/AudioJev-3B,screener,who,screener,True,0.931,1626
+shlv/AudioJev-3B,voicemail-after-ringtone,who,machine,True,0.9981,1036
+shlv/AudioJev-3B,voicemail,who,machine,True,0.9654,649
+shlv/AudioJev-3B,angry-wants-human,confirm,no,True,0.9803,535
+shlv/AudioJev-3B,angry-wants-human,wants_human,yes,True,0.9996,535
+shlv/AudioJev-3B,angry-wants-human,frustration,angry,True,0.9987,535
+shlv/AudioJev-3B,different-day,confirm,change,True,0.9994,346
+shlv/AudioJev-3B,different-day,wants_human,yes,False,0.003,346
+shlv/AudioJev-3B,different-day,frustration,mild,True,0.8925,346
+shlv/AudioJev-3B,yes-book-it,confirm,yes,True,0.9993,374
+shlv/AudioJev-3B,yes-book-it,wants_human,yes,False,0.0019,374
+shlv/AudioJev-3B,yes-book-it,frustration,calm,True,0.9976,374

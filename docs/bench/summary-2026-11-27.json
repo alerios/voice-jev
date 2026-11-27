@@ -1,0 +1,42 @@
+{
+ "Gemini Decision 1": {
+  "questions": 12,
+  "correct": 12,
+  "score": 94.0,
+  "median_s": 1.11,
+  "min_s": 1.07,
+  "max_s": 1.51
+ },
+ "Cloudflare Clef-omni": {
+  "questions": 12,
+  "correct": 12,
+  "score": 95.0,
+  "median_s": 0.99,
+  "min_s": 0.71,
+  "max_s": 1.55
+ },
+ "Decagon Decibel-30B-A3B": {
+  "questions": 12,
+  "correct": 11,
+  "score": 87.3,
+  "median_s": 3.48,
+  "min_s": 1.83,
+  "max_s": 3.89
+ },
+ "DuplexJev-32B-Para": {
+  "questions": 12,
+  "correct": 12,
+  "score": 99.2,
+  "median_s": 2.36,
+  "min_s": 2.03,
+  "max_s": 3.64
+ },
+ "shlv/AudioJev-3B": {
+  "questions": 12,
+  "correct": 10,
+  "score": 81.4,
+  "median_s": 0.59,
+  "min_s": 0.35,
+  "max_s": 1.63
+ }
+}

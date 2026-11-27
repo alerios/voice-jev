@@ -22,10 +22,36 @@ asks the decision model a few closed questions and branches on the answer.
 
 | Part | State |
 |---|---|
-| [Decision Engine](engine/) | **Working.** `POST /v1/decide`, six providers, 88 unit tests, verified live against Gemini Decision 1, Cloudflare Clef-omni and DuplexJev |
-| Bench (accuracy, calibration, latency, cost per provider) | Planned |
+| [Decision Engine](engine/) | **Working.** `POST /v1/decide`, six providers, 88 unit tests, verified live against Gemini Decision 1, Cloudflare Clef-omni, DuplexJev, Decagon Decibel and shlv/AudioJev |
+| [Smoke benchmark](docs/bench/) | **Done:** 5 models × 6 phone clips (below). Full bench (calibration, coverage, cost per provider) planned |
+| [Disposable AWS GPU](infra/aws-gpu/) | **Working.** Self-hosts Decibel or AudioJev on one GPU with three automatic off-switches |
 | Media bridge vendor (streams call audio, voice activity detection, barge-in, TTS playback) | Planned |
 | Dialogue runtime (state machine, question sets per turn, call logs) | Planned |
+
+## Results: accuracy vs speed
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/bench/accuracy-vs-speed-dark.svg">
+  <img alt="Scatter of accuracy score against median time per clip for five audio decision models" src="docs/bench/accuracy-vs-speed.svg">
+</picture>
+
+Five audio decision models, the same 12 closed questions on 6 phone clips (8 kHz):
+
+- **Answering-machine detection:** who picked up an outbound call (person, machine, call-screening assistant, other), on three real recordings.
+- **Inbound appointment turn:** did the caller confirm, decline or ask to change, do they want a human, and how frustrated are they, on three synthetic callers (warm, hesitant, angry).
+
+| Model | Reached through | Correct | Accuracy score | Median time per clip |
+|---|---|---:|---:|---:|
+| DuplexJev-32B-Para | free trial API (mainland China) | 12 / 12 | 99% | 2.36 s |
+| Cloudflare Clef-omni | Workers AI API | 12 / 12 | 95% | 0.99 s |
+| Google Gemini Decision 1 | Gemini API | 12 / 12 | 94% | 1.11 s |
+| Decagon Decibel-30B-A3B | self-hosted, AWS g7e.4xlarge | 11 / 12 | 87% | 3.48 s |
+| shlv/AudioJev-3B | self-hosted, AWS g7e.4xlarge | 10 / 12 | 81% | 0.59 s |
+
+- **Accuracy score** is the probability the model put on the right answer, averaged over the 12 questions, so a hesitant right answer counts for less than a confident one. For yes/no and frustration questions, the right side of 0.5 (calm or mild against high or angry) counts as right.
+- **Time** is end to end from the test laptop, so it includes the network. Decibel ran on the publisher’s plain Transformers path, not their optimised runtime (121 ms on an H200), through an SSM tunnel.
+- **Misses:** Decibel read “Friday is no good, could we do Monday?” as declining (0.60) rather than changing (0.40). AudioJev answered “wants a human” with about 1.00 for every caller.
+- **Six clips is a smoke test, not a benchmark.** Per-question results are in [docs/bench/results-2026-11-27.csv](docs/bench/results-2026-11-27.csv); `python3 docs/bench/make_chart.py` redraws the chart.
 
 ## Demo
 
@@ -46,9 +72,9 @@ flowchart LR
   gw <-->|PCM over WebSocket| br[Media bridge<br/>decider vendor<br/>VAD · barge-in · playback]
   br -->|end of turn: clip + questions| rt[Dialogue runtime<br/>state machine]
   rt -->|POST /v1/decide| en[Decision Engine]
-  en --> p1[Cloud decision APIs<br/>Gemini Decision · Clef-omni · Hume]
-  en --> p2[Hugging Face Spaces<br/>DuplexJev]
-  en --> p3[Self-hosted models<br/>via http_generic]
+  en --> p1[Cloud decision APIs<br/>Gemini Decision 1 · Clef-omni]
+  en --> p2[Hugging Face Space<br/>DuplexJev]
+  en --> p3[Self-hosted on an AWS GPU<br/>Decibel · AudioJev, via http_generic]
   rt -->|next prompt text| br
   br -->|text| tts[External TTS]
   tts -->|audio| br
@@ -99,9 +125,8 @@ sequenceDiagram
 |---|---|---|
 | Google Gemini Decision 1 | Cloud API (`gemini_decision`) | Google API terms |
 | Cloudflare Clef-omni | Workers AI API (`clef_omni`) | Cloudflare terms; open weights Apache-2.0 |
-| Hume Audio Decisions | Cloud API (`hume_audio`) | Hume terms |
-| DuplexJev | Hugging Face Space (`duplexjev`) | CC BY-NC 4.0: evaluation only |
-| shlv/AudioJev | Self-hosted, System One server (`http_generic`) | Qwen Research: evaluation only |
+| DuplexJev | Hugging Face Space (`duplexjev`); its trial API was used once for the benchmark | CC BY-NC 4.0: evaluation only |
+| shlv/AudioJev | Self-hosted, its own `/v1/systemone` server (called directly: its request shape differs from `http_generic`) | Qwen Research: evaluation only |
 | Decagon Decibel-30B-A3B | Self-hosted behind a System One wrapper (`http_generic`) | Apache-2.0 |
 
 DuplexJev runs on a free shared GPU through its Hugging Face Space. AudioJev and
@@ -124,6 +149,9 @@ uv run decide-smoke --profile mock-default \
 ```
 engine/          Decision Engine: API, providers, profiles.yaml, questions/, tests
 docs/demo/       recorded demo (cast, GIF, MP4) and the script that records it
+docs/bench/      smoke-benchmark results (CSV, summary) and the chart script
+data/clips/      the six test clips (spoken personal data silenced)
+infra/aws-gpu/   disposable GPU box for self-hosted models, with automatic off-switches
 .env.example     vendor keys as placeholders (copy to .env, which is gitignored)
 ```
 
