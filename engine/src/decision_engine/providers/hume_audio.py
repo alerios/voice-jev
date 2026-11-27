@@ -59,7 +59,7 @@ class HumeAudioProvider:
             min_seconds=1.0, max_seconds=300.0, accepts_state=True, self_hosted=False,
             data_leaves_network=True, max_option_name=MAX_NAME, max_options=MAX_OPTIONS, max_levels=10,
         )
-        self.cost = CostModel()  # price not published; see spike S4
+        self.cost = CostModel()  # price not published
 
     def validate(self, questions: dict[str, Question]) -> None:
         build_request(questions, None)

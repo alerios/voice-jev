@@ -7,5 +7,5 @@ questions:
     criteria:
       person: "A live human answering and speaking naturally"
       machine: "A voicemail greeting or answering machine, possibly ending in a beep"
-      screener: "An automated call screener asking the caller to state their name or reason for calling"
+      screener: "An automated assistant asking the caller to state their name or reason for calling"
       other: "Anything else, unclear, silence or noise"

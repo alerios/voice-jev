@@ -1,7 +1,7 @@
 """Google Gemini Decision 1 (Decisions API).
 
 Field names follow the vendor's public docs; they were read through a
-summariser, so spike S4 confirms them on a real call. All wire mapping is
+summariser, so confirm them on the first real call. All wire mapping is
 in build_request / parse_response.
 """
 from __future__ import annotations
