@@ -9,3 +9,5 @@ __pycache__/
 bench/results/
 data/raw/
 .superpowers/
+data/clips/
+data/demo/

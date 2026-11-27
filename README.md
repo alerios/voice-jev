@@ -27,6 +27,17 @@ asks the decision model a few closed questions and branches on the answer.
 | Media bridge vendor (streams call audio, voice activity detection, barge-in, TTS playback) | Planned |
 | Dialogue runtime (state machine, question sets per turn, call logs) | Planned |
 
+## Demo
+
+![Decision Engine demo: answering-machine detection and an appointment-confirmation turn, live against Cloudflare Clef-omni](docs/demo/voice-jev-demo.gif)
+
+Live calls to Cloudflare Clef-omni through the engine's HTTP API:
+- **Answering-machine detection** (`engine/questions/amd.yaml`) on three phone recordings.
+- **Appointment confirmation** (`engine/questions/in_confirm.yaml`) on three synthetic caller replies, asking one multiple-choice, one yes/no and one score question in a single call.
+
+Full video: [docs/demo/voice-jev-demo.mp4](docs/demo/voice-jev-demo.mp4). Re-record with
+[docs/demo/record_demo.py](docs/demo/record_demo.py); clips stay in the gitignored `data/clips/`.
+
 ## Architecture
 
 ```mermaid
@@ -112,6 +123,7 @@ uv run decide-smoke --profile mock-default \
 
 ```
 engine/          Decision Engine: API, providers, profiles.yaml, questions/, tests
+docs/demo/       recorded demo (cast, GIF, MP4) and the script that records it
 .env.example     vendor keys as placeholders (copy to .env, which is gitignored)
 ```
 
