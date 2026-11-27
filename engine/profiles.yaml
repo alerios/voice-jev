@@ -22,6 +22,16 @@ duplexjev-hf:
   model: BitKnight/DuplexJev
   params: {lang: en, option_text: description, max_attempts: 3}
 
+decibel-aws:
+  # Decagon Decibel-30B-A3B-v0 on a disposable AWS GPU (infra/aws-gpu), reached through ./tunnel.sh.
+  provider: http_generic
+  model: decibel-30b-a3b-v0
+  params:
+    url: http://localhost:9100/v1/systemone
+    native_types: [choice]
+    max_seconds: 30
+    timeout_s: 60
+
 local-generic:
   provider: http_generic
   model: local
