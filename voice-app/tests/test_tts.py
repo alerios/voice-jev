@@ -236,7 +236,7 @@ async def test_cloudflare_errors_are_key_free(status, caplog):
 async def test_cloudflare_non_audio_body_is_error():
     respx.post(CF_URL).mock(return_value=httpx.Response(200, content=b'{"success":false}'))
     async with httpx.AsyncClient() as http:
-        with pytest.raises(RuntimeError, match="no audio"):
+        with pytest.raises(RuntimeError, match="not a WAV"):
             await CloudflareTts(CF_ACCT, CF_TOKEN, CF_MODEL, http).synth("x", "asteria")
 
 
@@ -259,3 +259,96 @@ def test_cloudflare_settings_and_factory(monkeypatch):
     monkeypatch.delenv("TTS_VOICE")
     g = Settings.from_env(load_dotenv_file=False)
     assert (g.tts_model, g.tts_voice) == ("gemini-2.5-flash-preview-tts", "Kore")
+
+
+def _fmt(fmt=1, ch=1, rate=16000, bits=16):
+    return b"fmt " + struct.pack("<IHHIIHH", 16, fmt, ch, rate, rate * ch * bits // 8, ch * bits // 8, bits)
+
+
+def _riff(*chunks: bytes) -> bytes:
+    return b"RIFF" + struct.pack("<I", 0x7FFFFFFF) + b"WAVE" + b"".join(chunks)
+
+
+def _data(pcm: bytes, size: int | None = None) -> bytes:
+    return b"data" + struct.pack("<I", len(pcm) if size is None else size) + pcm
+
+
+async def _cf(body: bytes) -> bytes:
+    respx.post(CF_URL).mock(return_value=httpx.Response(200, content=body))
+    async with httpx.AsyncClient() as http:
+        return await CloudflareTts(CF_ACCT, CF_TOKEN, CF_MODEL, http).synth("x", "asteria")
+
+
+PCM = (np.arange(400) % 50 + 1).astype("<i2").tobytes()
+
+
+@respx.mock
+@pytest.mark.parametrize("size", [0, 0x7FFFFFFF, 0xFFFFFFFF])
+async def test_cloudflare_bogus_data_sizes_take_everything(size):
+    assert await _cf(_riff(_fmt(), _data(PCM, size))) == PCM
+
+
+@respx.mock
+async def test_cloudflare_valid_size_clamps_trailing_list_chunk():
+    assert await _cf(_riff(_fmt(), _data(PCM), b"LIST" + struct.pack("<I", 8) + b"INFOnoise")) == PCM
+
+
+@respx.mock
+async def test_cloudflare_list_chunk_before_data():
+    assert await _cf(_riff(_fmt(), b"LIST" + struct.pack("<I", 5) + b"abcde\x00", _data(PCM))) == PCM
+
+
+@respx.mock
+async def test_cloudflare_truncated_data_chunk_taken_and_even():
+    out = await _cf(_riff(_fmt(), _data(PCM + b"\x09", size=len(PCM) + 1000)))
+    assert out == PCM
+
+
+@respx.mock
+@pytest.mark.parametrize("kw,msg", [
+    ({"ch": 2}, "fmt=1, channels=2, bits=16"),
+    ({"bits": 8}, "fmt=1, channels=1, bits=8"),
+    ({"fmt": 3}, "fmt=3, channels=1, bits=16"),
+])
+async def test_cloudflare_unsupported_format(kw, msg):
+    with pytest.raises(RuntimeError, match="unsupported WAV format") as ei:
+        await _cf(_riff(_fmt(**kw), _data(PCM)))
+    assert msg in str(ei.value)
+
+
+@respx.mock
+@pytest.mark.parametrize("body", [b"ID3\x03\x00secretbodytext", b'{"errors":[{"message":"secretbodytext"}]}', b"", b"RIFF"])
+async def test_cloudflare_not_a_wav_does_not_echo_body(body):
+    with pytest.raises(RuntimeError, match="not a WAV") as ei:
+        await _cf(body)
+    assert "secretbodytext" not in str(ei.value) and CF_TOKEN not in str(ei.value)
+
+
+@respx.mock
+async def test_cloudflare_empty_data_chunk_is_no_audio():
+    with pytest.raises(RuntimeError, match="returned no audio"):
+        await _cf(_riff(_fmt(), _data(b"", 0)))
+
+
+@respx.mock
+async def test_cloudflare_missing_data_chunk_is_not_a_wav():
+    with pytest.raises(RuntimeError, match="not a WAV"):
+        await _cf(_riff(_fmt()))
+
+
+async def test_make_tts_cloudflare_uses_timeout():
+    s = Settings(tts_provider="cloudflare", cloudflare_account_id=CF_ACCT, cloudflare_api_token=CF_TOKEN,
+                 tts_model=CF_MODEL, tts_timeout_s=3.0)
+    t = make_tts(s)
+    assert t._inner._http.timeout.read == 3.0
+    await t._inner._http.aclose()
+
+
+@respx.mock
+async def test_cloudflare_warm_is_non_fatal(caplog):
+    from voice_app.tts import warm
+    respx.post(CF_URL).mock(return_value=httpx.Response(500, text="x"))
+    async with httpx.AsyncClient() as http:
+        t = CachedTts(CloudflareTts(CF_ACCT, CF_TOKEN, CF_MODEL, http))
+        assert await warm(t, "asteria", ["a", "b"]) == (0, 2)
+    assert CF_TOKEN not in caplog.text

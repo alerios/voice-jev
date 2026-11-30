@@ -97,8 +97,9 @@ TTS providers:
   provider is cloudflare and `TTS_VOICE` is unset or the Gemini default `Kore`, `asteria` is used (`Kore` is never sent).
   Request: `{"text","speaker","encoding":"linear16","container":"wav","sample_rate":16000}`; the response is a WAV with
   streaming-style (bogus) size fields, parsed without a decoder. Observed live: about 0.5-0.9 s for 30-55 characters.
-  Quota: the Workers AI free allocation is 10,000 neurons/day. The response header `cf-ai-neurons` showed 16.36 for a 12-character
-  prompt (one observation; per-character scaling not measured), so the free allocation looks ample for a call test.
+  Quota: the Workers AI free allocation is 10,000 neurons/day; per-request neuron cost unknown (one observation: 16.36
+  neurons for a 12-character request, header `cf-ai-neurons`). Aura input limit is about 2000 characters; longer text yields
+  a 4xx that surfaces as `Cloudflare TTS failed: HTTP <status>`.
 - `mock`: sine tone, no network.
 
 TTS quota warning (Gemini): real Gemini TTS needs a paid or quota-raised key. `TTS_WARM=1` costs one synth request per static

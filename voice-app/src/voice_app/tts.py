@@ -74,10 +74,16 @@ class GeminiTts:
         return resample(pcm, GEMINI_RATE, OUT_RATE).astype("<i2").tobytes()
 
 
-def _wav_pcm(raw: bytes) -> tuple[bytes, int] | None:
-    """(pcm bytes, sample rate) from a mono s16le WAV. Aura streams with bogus 0x7fffffff sizes, so ignore them."""
+_BOGUS_SIZES = (0, 0x7FFFFFFF, 0xFFFFFFFF)
+
+
+def _wav_pcm(raw: bytes) -> tuple[bytes, int]:
+    """(pcm bytes, sample rate) from a mono s16le WAV. Key-free, body-free errors.
+
+    Aura streams with bogus data sizes (0x7fffffff), in which case everything after the header is PCM; a plausible
+    declared size clamps the PCM so trailing chunks (LIST) are not read as audio."""
     if len(raw) < 12 or raw[:4] != b"RIFF" or raw[8:12] != b"WAVE":
-        return None
+        raise RuntimeError("Cloudflare TTS response is not a WAV")
     pos, rate = 12, None
     while pos + 8 <= len(raw):
         cid, size = raw[pos : pos + 4], struct.unpack("<I", raw[pos + 4 : pos + 8])[0]
@@ -85,11 +91,18 @@ def _wav_pcm(raw: bytes) -> tuple[bytes, int] | None:
         if cid == b"fmt " and body + 16 <= len(raw):
             fmt, ch, rate, _, _, bits = struct.unpack("<HHIIHH", raw[body : body + 16])
             if (fmt, ch, bits) != (1, 1, 16):
-                return None
+                raise RuntimeError(f"Cloudflare TTS unsupported WAV format (fmt={fmt}, channels={ch}, bits={bits})")
         elif cid == b"data":
-            return (raw[body:], rate) if rate else None
+            if not rate:
+                break
+            rest = raw[body:]
+            pcm = rest[:size] if size not in _BOGUS_SIZES and size <= len(rest) else rest
+            pcm = pcm[: len(pcm) - len(pcm) % 2]
+            if not pcm:
+                raise RuntimeError("Cloudflare TTS returned no audio")
+            return pcm, rate
         pos = body + size + (size & 1)
-    return None
+    raise RuntimeError("Cloudflare TTS response is not a WAV")
 
 
 class CloudflareTts:
@@ -108,11 +121,8 @@ class CloudflareTts:
         )
         if r.status_code != 200:
             raise RuntimeError(f"Cloudflare TTS failed: HTTP {r.status_code}")
-        parsed = _wav_pcm(r.content)
-        if parsed is None or len(parsed[0]) < 2:
-            raise RuntimeError("Cloudflare TTS returned no audio")
-        raw, rate = parsed
-        pcm = to_int16(raw[: len(raw) - len(raw) % 2])
+        raw, rate = _wav_pcm(r.content)
+        pcm = to_int16(raw)
         return resample(pcm, rate, OUT_RATE).astype("<i2").tobytes()
 
 
