@@ -1,0 +1,23 @@
+# Scripted end-to-end dialogue: starts at in.confirm with a fixed slot.
+start: confirm
+slot: "Friday at 2pm"
+nodes:
+  confirm:
+    say: ["So {slot}. Shall I book it?"]
+    listen:
+      mode: utterance
+      question:
+        id: confirm
+        type: choice
+        instructions: "How did the caller answer the booking question?"
+        options:
+          "yes": "Agrees to book the offered slot"
+          "no": "Declines the offered slot"
+          change: "Wants a different time or day"
+    options:
+      "yes": {next: booked, effect: book, ack: "Done, you are booked for {slot}."}
+      "no": {next: goodbye}
+      change: {next: transfer}
+  booked: {say: ["Thank you, goodbye."], action: end_call, reason: booked}
+  goodbye: {say: ["Okay, goodbye."], action: end_call}
+  transfer: {say: ["Transferring you to an agent now."], action: transfer_call}
