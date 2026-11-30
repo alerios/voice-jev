@@ -40,3 +40,10 @@ def test_overrides_and_trailing_slash(clean):
     clean.setenv("PUBLIC_WS_BASE", "wss://x.example/")
     s = Settings.from_env(load_dotenv_file=False)
     assert s.port == 9000 and s.public_ws_base == "wss://x.example"
+
+
+def test_create_app_without_settings_reads_env(monkeypatch):
+    from voice_app.app import create_app
+    monkeypatch.setenv("DIALOGUE", "confirm_only")
+    app = create_app()  # factory mode: settings default to Settings.from_env()
+    assert app is not None

@@ -205,7 +205,8 @@ class CallRegistry:
         return list(self._by_sid.values())
 
 
-def create_app(settings: Settings, deps: Deps | None = None) -> FastAPI:
+def create_app(settings: Settings | None = None, deps: Deps | None = None) -> FastAPI:
+    settings = settings or Settings.from_env()  # `uvicorn --factory voice_app.app:create_app` reads the env
     deps = deps or Deps()
     install_log_redaction()
     registry = CallRegistry()
