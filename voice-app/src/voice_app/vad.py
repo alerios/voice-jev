@@ -16,11 +16,21 @@ CHUNK_MS = CHUNK * 1000 / SAMPLE_RATE  # 32 ms
 
 
 class SileroVad:
-    def __init__(self, model_path: Path):
+    @staticmethod
+    def load_session(model_path: Path) -> ort.InferenceSession:
+        """The (stateless, thread-safe) ONNX session; load once and share it across calls."""
         opts = ort.SessionOptions()
         opts.inter_op_num_threads = 1
         opts.intra_op_num_threads = 1
-        self._sess = ort.InferenceSession(str(model_path), opts, providers=["CPUExecutionProvider"])
+        return ort.InferenceSession(str(model_path), opts, providers=["CPUExecutionProvider"])
+
+    def __init__(self, model_path: Path | None = None, session: ort.InferenceSession | None = None):
+        """All recurrent state lives in this instance, so give each call its own SileroVad built on a shared `session`."""
+        if session is None:
+            if model_path is None:
+                raise ValueError("model_path or session required")
+            session = self.load_session(model_path)
+        self._sess = session
         self._sr = np.array(SAMPLE_RATE, dtype=np.int64)
         self.reset()
 

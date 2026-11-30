@@ -1,0 +1,333 @@
+"""FastAPI app: jambonz app socket (/app), listen media endpoint (/media/{token}) and /healthz."""
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+import re
+import secrets
+import time
+from contextlib import asynccontextmanager
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+import httpx
+from fastapi import FastAPI, WebSocket
+from starlette.websockets import WebSocketDisconnect, WebSocketState
+
+from .audio import FRAME_BYTES
+from .config import Settings
+from .decide import DecideClient
+from .runtime.backends import Appointments
+from .runtime.calllog import CallLog
+from .runtime.dialogue import Dialogue, DialogueError, load as load_dialogue
+from .runtime.runner import Runner
+from .tts import make_tts
+from .turns import Turn, TurnEngine
+from .vad import SileroVad, TurnDetector
+
+log = logging.getLogger("voice_app.app")
+
+MODEL = Path(__file__).resolve().parents[2] / "models" / "silero_vad.onnx"
+SUBPROTOCOL = "ws.jambonz.org"
+_DIALOGUE_NAME = re.compile(r"[A-Za-z0-9_]+")
+
+
+@dataclass
+class Deps:
+    """Injection points for tests; anything left None is built from settings."""
+
+    tts: Any = None
+    decide: Any = None
+    vad_session: Any = None
+
+
+class WsMedia:
+    """MediaPort over the engine's media websocket. Sends after the socket went away are dropped."""
+
+    def __init__(self) -> None:
+        self.ws: WebSocket | None = None
+        self.closed = False
+
+    async def send_audio(self, frame: bytes) -> None:
+        if self.ws is not None and not self.closed:
+            await self.ws.send_bytes(frame)
+
+    async def kill_audio(self) -> None:
+        if self.ws is not None and not self.closed:
+            await self.ws.send_text('{"type":"killAudio"}')
+
+    async def close(self, code: int = 1000) -> None:
+        if self.ws is None or self.closed:
+            return
+        self.closed = True
+        try:
+            await self.ws.close(code=code)
+        except Exception:
+            pass
+
+
+class CallContext:
+    def __init__(self, call_sid: str, token: str, registry: "CallRegistry"):
+        self.call_sid, self.token, self.registry = call_sid, token, registry
+        self.media = WsMedia()
+        self.log: CallLog | None = None
+        self.runner: Runner | None = None
+        self.engine: TurnEngine | None = None
+        self.turns: asyncio.Queue[Turn] = asyncio.Queue()
+        self.pump: asyncio.Task | None = None
+        self.timer: asyncio.Task | None = None
+        self.finished = False
+        self.started = False
+        self.bad_frames = 0
+        self._buf = bytearray()
+
+    async def _pump(self) -> None:
+        """Runs engine.start for each turn the runner emits, in order (send_turn is sync)."""
+        while True:
+            turn = await self.turns.get()
+            try:
+                await self.engine.start(turn)
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                log.exception("engine.start failed call=%s", self.call_sid)
+
+    async def end_call(self, reason: str) -> None:
+        """Called by the runner once the final turn's playback has drained (from the engine's dispatcher,
+        which engine.close() would cancel, so the teardown runs in its own task)."""
+        await self.media.close(1000)
+        asyncio.get_running_loop().create_task(self.finish(reason))
+
+    async def finish(self, reason: str) -> None:
+        if self.finished:
+            return
+        self.finished = True
+        self.registry.forget(self)
+        me = asyncio.current_task()
+        for t in (self.timer, self.pump):
+            if t is not None and t is not me:
+                t.cancel()
+        if self.engine is not None:
+            await self.engine.close()
+        if self.runner is not None:
+            await self.runner.abort(reason)  # no-op if the runner already closed the log itself
+        elif self.log is not None:
+            self.log.close(reason)
+        await self.media.close(1000)
+
+    async def feed_media(self, data: bytes) -> None:
+        """Re-chunk to exact 640-byte frames; counts frames of any other size."""
+        if len(data) != FRAME_BYTES:
+            self.bad_frames += 1
+        self._buf += data
+        while len(self._buf) >= FRAME_BYTES:
+            frame = bytes(self._buf[:FRAME_BYTES])
+            del self._buf[:FRAME_BYTES]
+            await self.engine.feed_audio(frame)
+
+
+class CallRegistry:
+    def __init__(self) -> None:
+        self._by_sid: dict[str, CallContext] = {}
+        self._by_token: dict[str, CallContext] = {}
+
+    def add(self, ctx: CallContext) -> None:
+        self._by_sid[ctx.call_sid] = ctx
+        self._by_token[ctx.token] = ctx
+
+    def get(self, call_sid: str) -> CallContext | None:
+        return self._by_sid.get(call_sid)
+
+    def take_token(self, token: str) -> CallContext | None:
+        return self._by_token.pop(token, None)  # single use
+
+    def forget(self, ctx: CallContext) -> None:
+        if self._by_sid.get(ctx.call_sid) is ctx:
+            del self._by_sid[ctx.call_sid]
+        self._by_token.pop(ctx.token, None)
+
+    def size(self) -> int:
+        return len(self._by_sid)
+
+    def all(self) -> list[CallContext]:
+        return list(self._by_sid.values())
+
+
+def create_app(settings: Settings, deps: Deps | None = None) -> FastAPI:
+    deps = deps or Deps()
+    registry = CallRegistry()
+    dialogues: dict[str, Dialogue] = {}
+
+    def get_dialogue(name: str) -> Dialogue:
+        if name not in dialogues:
+            dialogues[name] = load_dialogue(name)
+        return dialogues[name]
+
+    get_dialogue(settings.dialogue)  # fail fast on a bad default
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        http: httpx.AsyncClient | None = None
+        tts = deps.tts
+        if tts is None:
+            if settings.tts_provider != "mock":
+                http = httpx.AsyncClient(timeout=30)
+            tts = make_tts(settings, http)
+        decide = deps.decide or DecideClient(settings.decision_engine_url, settings.decision_profile)
+        session = deps.vad_session or SileroVad.load_session(MODEL)  # ONE shared ONNX session
+        app.state.tts, app.state.decide, app.state.vad_session = tts, decide, session
+        try:
+            yield
+        finally:
+            for ctx in registry.all():
+                await ctx.finish("shutdown")
+            if http is not None:
+                await http.aclose()
+
+    app = FastAPI(lifespan=lifespan)
+    app.state.registry = registry
+
+    @app.get("/healthz")
+    async def healthz() -> dict:
+        return {"status": "ok"}
+
+    async def expire(ctx: CallContext) -> None:
+        await asyncio.sleep(settings.media_connect_timeout_s)
+        log.warning("call %s: media never connected, expiring", ctx.call_sid)
+        await ctx.finish("media_timeout")
+
+    def register(call_sid: str, data: dict, owner: set) -> CallContext:
+        old = registry.get(call_sid)
+        if old is not None:
+            asyncio.get_running_loop().create_task(old.finish("replaced"))
+            registry.forget(old)
+        token = secrets.token_urlsafe(24)
+        ctx = CallContext(call_sid, token, registry)
+        meta = data.get("metadata") if isinstance(data.get("metadata"), dict) else {}
+        name = meta.get("dialogue") or data.get("dialogue")
+        dlg = None
+        if isinstance(name, str) and name:
+            try:
+                if not _DIALOGUE_NAME.fullmatch(name):
+                    raise DialogueError("bad dialogue name")
+                dlg = get_dialogue(name)
+            except DialogueError:
+                log.warning("call %s: unknown dialogue requested, using default", call_sid)
+        dlg = dlg or get_dialogue(settings.dialogue)
+        ctx.log = CallLog(settings.calls_dir, call_sid)
+        detector = TurnDetector(SileroVad(session=app.state.vad_session))
+        ctx.engine = TurnEngine(
+            ctx.media, app.state.tts, app.state.decide, detector, settings.tts_voice,
+            on_result=lambda r: ctx.runner.on_result(r),
+        )
+        caller = data.get("from") if isinstance(data.get("from"), str) else ""
+        ctx.runner = Runner(
+            dlg, Appointments(), ctx.log, send_turn=ctx.turns.put_nowait, end_call=ctx.end_call, caller=caller,
+        )
+        registry.add(ctx)
+        owner.add(ctx)
+        ctx.timer = asyncio.get_running_loop().create_task(expire(ctx))
+        return ctx
+
+    def listen_action(token: str) -> dict:
+        return {
+            "verb": "listen",
+            "url": f"{settings.public_ws_base}/media/{token}",
+            "sampleRate": 16000,
+            "mixType": "mono",
+            "bidirectionalAudio": {"enabled": True, "streaming": True, "sampleRate": 16000},
+            "passDtmf": True,
+            "actionHook": "voicejev",
+        }
+
+    @app.websocket("/app")
+    async def app_socket(ws: WebSocket) -> None:
+        offered = ws.scope.get("subprotocols") or []
+        await ws.accept(subprotocol=SUBPROTOCOL if SUBPROTOCOL in offered else None)
+        owned: set[CallContext] = set()
+
+        async def ack(msgid: Any, actions: list) -> None:
+            await ws.send_text(json.dumps({"type": "ack", "msgid": msgid, "data": actions}))
+
+        try:
+            while True:
+                text = await ws.receive_text()
+                try:
+                    msg = json.loads(text)
+                    if not isinstance(msg, dict):
+                        raise ValueError
+                except ValueError:
+                    log.warning("app socket: malformed message ignored")
+                    continue
+                typ, sid = msg.get("type"), msg.get("call_sid")
+                data = msg.get("data") if isinstance(msg.get("data"), dict) else {}
+                try:
+                    if typ == "session:new" and isinstance(sid, str) and sid:
+                        ctx = register(sid, data, owned)
+                        await ack(msg.get("msgid"), [listen_action(ctx.token)])
+                    elif typ == "verb:hook":
+                        await ack(msg.get("msgid"), [{"verb": "hangup"}])
+                    elif typ == "call:status":
+                        status = data.get("call_status") or data.get("callStatus")
+                        ctx = registry.get(sid) if isinstance(sid, str) else None
+                        if status == "completed" and ctx is not None:
+                            await ctx.finish("call_completed")
+                    else:
+                        log.info("app socket: ignoring message type %r", typ if isinstance(typ, str) else None)
+                except WebSocketDisconnect:
+                    raise
+                except Exception:
+                    log.exception("app socket: error handling %r", typ if isinstance(typ, str) else None)
+        except (WebSocketDisconnect, RuntimeError):
+            pass
+        finally:
+            for ctx in owned:
+                await ctx.finish("app_closed")
+
+    @app.websocket("/media/{token}")
+    async def media_socket(ws: WebSocket, token: str) -> None:
+        await ws.accept()
+        ctx = registry.take_token(token)
+        if ctx is None or ctx.finished:
+            await ws.close(code=4404)
+            return
+        ctx.media.ws = ws
+        try:
+            while True:
+                msg = await ws.receive()
+                if msg["type"] == "websocket.disconnect":
+                    break
+                try:
+                    if msg.get("bytes") is not None:
+                        if ctx.started:
+                            await ctx.feed_media(msg["bytes"])
+                    elif msg.get("text") is not None:
+                        if not ctx.started:  # first text frame is call metadata
+                            ctx.started = True
+                            if ctx.timer is not None:
+                                ctx.timer.cancel()
+                            ctx.pump = asyncio.get_running_loop().create_task(ctx._pump())
+                            await ctx.runner.start()
+                        else:
+                            ev = _json(msg["text"])
+                            if ev.get("event") == "dtmf" and isinstance(ev.get("dtmf"), str):
+                                await ctx.engine.feed_dtmf(ev["dtmf"])
+                except Exception:
+                    log.exception("media socket: error handling frame call=%s", ctx.call_sid)
+        except (WebSocketDisconnect, RuntimeError):
+            pass
+        finally:
+            ctx.media.closed = True
+            await ctx.finish("media_closed")
+
+    return app
+
+
+def _json(text: str) -> dict:
+    try:
+        v = json.loads(text)
+    except ValueError:
+        return {}
+    return v if isinstance(v, dict) else {}

@@ -21,6 +21,8 @@ class Settings:
     dialogue: str = "u2_inbound"
     port: int = 8100
     gemini_api_key: str = ""
+    calls_dir: str = "calls/"
+    media_connect_timeout_s: float = 60.0
 
     @classmethod
     def from_env(cls, load_dotenv_file: bool = True) -> "Settings":
@@ -38,6 +40,8 @@ class Settings:
             dialogue=e.get("DIALOGUE") or d.dialogue,
             port=int((e.get("PORT") or "").strip() or d.port),
             gemini_api_key=e.get("GEMINI_API_KEY", ""),
+            calls_dir=e.get("CALLS_DIR") or d.calls_dir,
+            media_connect_timeout_s=float((e.get("MEDIA_CONNECT_TIMEOUT_S") or "").strip() or d.media_connect_timeout_s),
         )
 
     def __repr__(self) -> str:  # never leak the key

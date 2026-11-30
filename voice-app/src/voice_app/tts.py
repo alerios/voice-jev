@@ -88,8 +88,9 @@ class CachedTts:
             self._cache[k] = t.result()
 
 
-def make_tts(settings: Settings) -> TtsClient:
+def make_tts(settings: Settings, http: httpx.AsyncClient | None = None) -> TtsClient:
+    """Pass `http` to own and close the client yourself; otherwise one is created and never closed."""
     if settings.tts_provider == "mock":
         return CachedTts(MockTts())
-    http = httpx.AsyncClient(timeout=30)
+    http = http or httpx.AsyncClient(timeout=30)
     return CachedTts(GeminiTts(settings.gemini_api_key, settings.tts_model, http))
