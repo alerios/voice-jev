@@ -1,6 +1,7 @@
 """TTS clients: Gemini, a mock tone generator, and a (voice, text) cache. Output is 16 kHz s16le mono."""
 from __future__ import annotations
 
+import asyncio
 import base64
 from typing import Protocol
 
@@ -36,8 +37,21 @@ class GeminiTts:
         )
         if r.status_code != 200:
             raise RuntimeError(f"Gemini TTS failed: HTTP {r.status_code}")
-        data = r.json()["candidates"][0]["content"]["parts"][0]["inlineData"]["data"]
-        pcm = to_int16(base64.b64decode(data))
+        j = r.json()
+        try:
+            data = j["candidates"][0]["content"]["parts"][0]["inlineData"]["data"]
+            raw = base64.b64decode(data)
+        except (KeyError, IndexError, TypeError, ValueError):
+            reason = None
+            if isinstance(j, dict):
+                reason = (j.get("promptFeedback") or {}).get("blockReason")
+                if not reason:
+                    try:
+                        reason = j["candidates"][0].get("finishReason")
+                    except (KeyError, IndexError, TypeError, AttributeError):
+                        pass
+            raise RuntimeError(f"Gemini TTS returned no audio (blockReason={reason})") from None
+        pcm = to_int16(raw[: len(raw) - len(raw) % 2])
         return resample(pcm, GEMINI_RATE, OUT_RATE).astype("<i2").tobytes()
 
 
@@ -55,12 +69,23 @@ class CachedTts:
     def __init__(self, inner: TtsClient):
         self._inner = inner
         self._cache: dict[tuple[str, str], bytes] = {}
+        self._inflight: dict[tuple[str, str], asyncio.Task[bytes]] = {}
 
     async def synth(self, text: str, voice: str) -> bytes:
         k = (voice, text)
-        if k not in self._cache:
-            self._cache[k] = await self._inner.synth(text, voice)
-        return self._cache[k]
+        if k in self._cache:
+            return self._cache[k]
+        task = self._inflight.get(k)
+        if task is None:
+            task = asyncio.ensure_future(self._inner.synth(text, voice))
+            self._inflight[k] = task
+            task.add_done_callback(lambda t, k=k: self._done(k, t))
+        return await asyncio.shield(task)
+
+    def _done(self, k: tuple[str, str], t: asyncio.Task[bytes]) -> None:
+        self._inflight.pop(k, None)
+        if not t.cancelled() and t.exception() is None:
+            self._cache[k] = t.result()
 
 
 def make_tts(settings: Settings) -> TtsClient:
