@@ -66,3 +66,50 @@ Notes:
   generate text, but it should only be used for TTS"), reproduced on both attempts; the call fell back to transfer.
   Afterwards the free-tier TTS quota (10 requests/day) was exhausted (HTTP 429).
 - `GeminiTts` now retries such a 400 once with a `Say clearly: ` prefix. This retry is UNVERIFIED live (quota exhausted).
+
+## Real call through the media engine
+
+Status: scripted SIPp calls verified; softphone, PSTN and real Gemini TTS NOT RUN. The softphone and PSTN acceptance
+list lives in the media-engine repo, sibling path `../media-engine/docs/runbooks/first-real-call.md`, and is the
+source of truth.
+
+Wiring:
+
+- Engine: `APP_ROUTES={"*":"ws://<host>:8100/app"}`.
+- voice-app: `PUBLIC_WS_BASE=ws://<host>:8100`, `DIALOGUE=u2_inbound`, `TTS_WARM=1`, and `--host 0.0.0.0` when the
+  engine is on another host:
+
+```bash
+cd voice-app
+TTS_PROVIDER=gemini DECISION_PROFILE=gemini-default DIALOGUE=u2_inbound TTS_WARM=1 \
+  PUBLIC_WS_BASE=ws://<host>:8100 \
+  uv run uvicorn --factory voice_app.app:create_app --host 0.0.0.0 --port 8100
+```
+
+Security: binding 0.0.0.0 exposes voice-app. `/app` and `/media` have no authentication beyond the single-use media
+token, so firewall or security-group port 8100 to the engine's address only. Do not expose it to the internet.
+
+### Verified with the engine
+
+Scripted SIPp stand-in, not a real phone: media-engine commit `dd5fe3d` (`tests/e2e`), run with
+`DECISION_PROFILE=gemini-default TTS_PROVIDER=mock`, dialogue `confirm_only`:
+
+| Clip | Outcome | Decision |
+|---|---|---|
+| yes-book-it | booked | confirm=yes (p=0.906), 1050 ms |
+| angry-wants-human | transfer | wants_human (0.914), 1325 ms |
+
+The deterministic profiles `mock-confirm-yes` and `mock-confirm-human` are for engine and load tests. They key on the
+`confirm` question id, so they only fit the `confirm_only` dialogue.
+
+### NOT RUN
+
+- Softphone real call: needs a human.
+- PSTN real call: needs a SIP trunk and cloud resources.
+- Real Gemini TTS pass through the engine: the Gemini TTS free-tier quota is 10 requests/day (HTTP 429 seen on 2026-11-30).
+
+### Known gotchas
+
+- TTS first-audio latency is about 3 s when uncached (not streamed); use `TTS_WARM=1`.
+- The 400 "Model tried to generate text" retry (`Say clearly: ` prefix) is unverified live.
+- A `confirm=change` decision at p=0.76 is below the 0.80 threshold, so the dialogue re-asks.
