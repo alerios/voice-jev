@@ -146,6 +146,14 @@ def test_token_single_use_and_registry_cleaned(tmp_path):
             while c.app.state.registry.size() and time.monotonic() < deadline:
                 time.sleep(0.02)
             assert c.app.state.registry.size() == 0
+            deadline = time.monotonic() + 3
+            while time.monotonic() < deadline:  # forget() precedes the log write; poll for it
+                try:
+                    if json.loads((tmp_path / f"{SID}.json").read_text())["reason"]:
+                        break
+                except (OSError, ValueError):
+                    pass
+                time.sleep(0.02)
     log = json.loads((tmp_path / f"{SID}.json").read_text())
     assert log["reason"] == "media_closed"
 
@@ -250,21 +258,67 @@ def test_non_voicejev_hook_acks_empty(tmp_path):
         assert json.loads(ws.receive_text()) == {"type": "ack", "msgid": "h", "data": []}
 
 
-def test_redaction_filter_hides_token():
+def test_redaction_filter_hides_token_through_real_formatter():
     import logging
+
+    from uvicorn.logging import AccessFormatter
 
     from voice_app.app import install_log_redaction
 
     install_log_redaction()
     install_log_redaction()
-    lg = logging.getLogger("uvicorn.error")
-    assert sum(type(f).__name__ == "RedactMediaToken" for f in lg.filters) == 1
-    rec = logging.LogRecord("uvicorn.error", logging.INFO, "", 0, "WebSocket %s [accepted]", ("/media/SECRETtok-en_1",), None)
-    rec2 = logging.LogRecord("uvicorn.access", logging.INFO, "", 0, '%s - "WebSocket %s" [accepted]', ("1.2.3.4:5", "/media/SECRETtok-en_1"), None)
-    for r, name in ((rec, "uvicorn.error"), (rec2, "uvicorn.access")):
-        for f in logging.getLogger(name).filters:
-            f.filter(r)
-        assert "SECRET" not in r.getMessage() and "/media/<redacted>" in r.getMessage()
+    assert sum(type(f).__name__ == "RedactMediaToken" for f in logging.getLogger("uvicorn.access").filters) == 1
+    acc = logging.LogRecord(
+        "uvicorn.access", logging.INFO, "", 0, '%s - "%s %s HTTP/%s" %d',
+        ("1.2.3.4:5", "GET", "/media/SECRETtok-en_1?x=1", "1.1", 404), None,
+    )
+    for f in logging.getLogger("uvicorn.access").filters:
+        f.filter(acc)
+    out = AccessFormatter("%(client_addr)s - \"%(request_line)s\" %(status_code)s", use_colors=False).format(acc)
+    assert "SECRET" not in out and "/media/<redacted>" in out
+    err = logging.LogRecord("uvicorn.error", logging.INFO, "", 0, "WebSocket %s [accepted]", ("/media/SECRETtok-en_1",), None)
+    for f in logging.getLogger("uvicorn.error").filters:
+        f.filter(err)
+    assert "SECRET" not in err.getMessage() and "/media/<redacted>" in err.getMessage()
+
+
+def test_http_get_media_token_access_log_redacted(tmp_path):
+    import io
+    import logging
+
+    import uvicorn.logging
+
+    app, _ = make(tmp_path)
+    buf = io.StringIO()
+    h = logging.StreamHandler(buf)
+    h.setFormatter(uvicorn.logging.AccessFormatter("%(client_addr)s - \"%(request_line)s\" %(status_code)s", use_colors=False))
+    lg = logging.getLogger("uvicorn.access")
+    lg.addHandler(h)
+    lg.setLevel(logging.INFO)
+    try:
+        with TestClient(app):
+            lg.info('%s - "%s %s HTTP/%s" %d', "1.2.3.4:5", "GET", "/media/SECRETtok-en_1", "1.1", 404)
+    finally:
+        lg.removeHandler(h)
+    assert "SECRET" not in buf.getvalue() and "/media/<redacted>" in buf.getvalue()
+    assert "Logging error" not in buf.getvalue()
+
+
+async def test_shutdown_waits_for_finish_tasks():
+    import asyncio
+
+    from voice_app.app import CallRegistry
+
+    reg = CallRegistry()
+    done = []
+
+    async def slow_finish():
+        await asyncio.sleep(0.3)
+        done.append(1)
+
+    reg.spawn(slow_finish(), "finish:x")
+    await reg.shutdown()
+    assert done == [1] and not reg._bg
 
 
 def test_app_logs_never_contain_token(tmp_path, caplog):

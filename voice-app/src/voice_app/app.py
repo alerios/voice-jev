@@ -48,13 +48,17 @@ class RedactMediaToken(logging.Filter):
 
     _RE = re.compile(r"/media/[^\s\"'?#]+")
 
+    def _r(self, v):
+        return self._RE.sub("/media/<redacted>", v) if isinstance(v, str) else v
+
     def filter(self, record: logging.LogRecord) -> bool:
-        try:
-            msg = record.getMessage()
-        except Exception:
-            return True
-        if "/media/" in msg:
-            record.msg, record.args = self._RE.sub("/media/<redacted>", msg), ()
+        # keep the args shape: uvicorn's AccessFormatter unpacks exactly five values
+        record.msg = self._r(record.msg)
+        a = record.args
+        if isinstance(a, tuple):
+            record.args = tuple(self._r(x) for x in a)
+        elif isinstance(a, dict):
+            record.args = {k: self._r(x) for k, x in a.items()}
         return True
 
 
@@ -172,6 +176,9 @@ class CallRegistry:
         for ctx in self.all():
             await ctx.finish("shutdown")
         tasks = list(self._bg)
+        finishing = [t for t in tasks if t.get_name().startswith("finish:")]
+        if finishing:
+            await asyncio.wait(finishing, timeout=2.0)  # let end_call teardowns write their log
         for t in tasks:
             t.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
