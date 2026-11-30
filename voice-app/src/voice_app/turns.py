@@ -11,6 +11,7 @@ from typing import Any, Literal, Protocol
 from pydantic import BaseModel, Field
 
 from .audio import FRAME_BYTES, FRAME_MS, frames
+from .decide import DecideResult
 from .vad import SpeechContinues, SpeechEnd, SpeechStart, TurnDetector
 
 log = logging.getLogger(__name__)
@@ -24,6 +25,10 @@ class Action(BaseModel):
 
 
 class Listen(BaseModel):
+    """`windowMs` counts the whole captured clip, pre-roll included: the clip is exactly windowMs long and
+    starts up to 300 ms before the confirmed speech start, so the window runs from the first sound (which
+    lies inside the pre-roll) rather than from the later SpeechStart confirmation."""
+
     mode: Literal["utterance", "window"] = "utterance"
     windowMs: int = 3000
     noInputTimeoutMs: int = 6000
@@ -143,10 +148,17 @@ class _Run:
         self.barged = False
         self.finalized = False  # capture closed or DTMF decided: no more audio is used
         self.finished = False  # a result was reported (or is being reported)
+        self.retired = False  # replaced or closed: a queued result for this run is stale
         self.tts_chars = sum(len(s) for s in turn.say)
 
 
 class TurnEngine:
+    """Contract for `on_result`: it may block (it is awaited by one dispatcher task, never by the
+    audio path, so feed_audio/feed_dtmf do not wait for it); it is called sequentially in emission
+    order; it is never cancelled by start() (only by close()); an exception is logged and does not
+    stop later deliveries; a stale result (turn replaced or engine closed) is never delivered. It may
+    itself call start()."""
+
     def __init__(
         self,
         media: MediaPort,
@@ -165,6 +177,8 @@ class TurnEngine:
         self._pacer = Pacer(media.send_audio, lead_ms)
         self._run: _Run | None = None
         self._closed = False
+        self._results: asyncio.Queue[tuple[_Run, Decision | TurnEnded]] = asyncio.Queue()
+        self._dispatcher: asyncio.Task[None] | None = None
 
     # ---- lifecycle -------------------------------------------------------------------------
 
@@ -181,6 +195,11 @@ class TurnEngine:
     async def close(self) -> None:
         self._closed = True
         await self._retire(kill=False)
+        d, self._dispatcher = self._dispatcher, None
+        if d is not None and not d.done():
+            d.cancel()
+            if d is not asyncio.current_task():
+                await asyncio.gather(d, return_exceptions=True)
 
     async def _retire(self, kill: bool) -> None:
         run, self._run = self._run, None
@@ -190,6 +209,7 @@ class TurnEngine:
         was_playing = run.playing
         run.playing = False
         run.finished = True  # nothing from this turn may be reported any more
+        run.retired = True
         me = asyncio.current_task()
         pending = [t for t in run.tasks if t is not me and not t.done()]
         for t in pending:
@@ -199,7 +219,7 @@ class TurnEngine:
             await asyncio.gather(*pending, return_exceptions=True)
         await self._pacer.aclose()
         if kill and was_playing:
-            await self._media.kill_audio()
+            await self._kill()
 
     def _spawn(self, run: _Run, coro) -> asyncio.Task:
         t = asyncio.get_running_loop().create_task(coro)
@@ -207,14 +227,31 @@ class TurnEngine:
         t.add_done_callback(run.tasks.discard)
         return t
 
-    async def _emit(self, run: _Run, result: Decision | TurnEnded) -> None:
+    def _emit(self, run: _Run, result: Decision | TurnEnded) -> None:
         if self._closed or self._run is not run or run.finished:
             return  # stale: the turn was replaced or the engine closed
         run.finished = True
+        self._results.put_nowait((run, result))
+        if self._dispatcher is None or self._dispatcher.done():
+            self._dispatcher = asyncio.get_running_loop().create_task(self._dispatch())
+
+    async def _dispatch(self) -> None:
+        while True:
+            run, result = await self._results.get()
+            if self._closed or (run.retired and self._run is not run):
+                continue  # replaced before delivery
+            try:
+                await self._on_result(result)
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                log.exception("on_result failed for turn %s", run.turn.turnId)
+
+    async def _kill(self) -> None:
         try:
-            await self._on_result(result)
+            await self._media.kill_audio()
         except Exception:
-            log.exception("on_result failed for turn %s", run.turn.turnId)
+            log.exception("kill_audio failed")
 
     # ---- speaking --------------------------------------------------------------------------
 
@@ -240,15 +277,18 @@ class TurnEngine:
             tts_error = f"tts_error:{type(e).__name__}"
             self._pacer.stop()
         finally:
-            if nxt is not None and not nxt.done():
-                nxt.cancel()
+            if nxt is not None:
+                if not nxt.done():
+                    nxt.cancel()
+                elif not nxt.cancelled():
+                    nxt.exception()  # retrieve, so an unused prefetch failure is not logged as unretrieved
         if self._run is not run or run.finished:
             return
         run.playing = False
         if turn.listen is None:
-            await self._emit(run, TurnEnded(turnId=turn.turnId, action=turn.action))
+            self._emit(run, TurnEnded(turnId=turn.turnId, action=turn.action))
         elif tts_error is not None:
-            await self._emit(run, self._decision(run, "error", error=tts_error))
+            self._emit(run, self._decision(run, "error", error=tts_error))
         elif run.cap is not None:
             run.pending = False  # the caller was already speaking when the prompt ended
         else:
@@ -257,7 +297,7 @@ class TurnEngine:
     async def _noinput(self, run: _Run) -> None:
         await asyncio.sleep(run.turn.listen.noInputTimeoutMs / 1000)
         if run.cap is None:
-            await self._emit(run, self._decision(run, "noInput"))
+            self._emit(run, self._decision(run, "noInput"))
 
     # ---- caller audio ----------------------------------------------------------------------
 
@@ -272,6 +312,8 @@ class TurnEngine:
             if run.finalized or run.finished or self._run is not run:
                 return
             await self._on_event(run, ev)
+        if self._run is not run or run.finished or run.finalized:
+            return  # a barge-in kill or a result may have intervened while awaiting
         cap = run.cap
         if cap is None or run.pending or run.finalized:
             return
@@ -307,7 +349,7 @@ class TurnEngine:
         if run.speak_task is not None:
             run.speak_task.cancel()
         self._pacer.stop()
-        await self._media.kill_audio()
+        await self._kill()
 
     def _finalize(self, run: _Run, pcm: bytes) -> None:
         run.finalized = True
@@ -316,13 +358,19 @@ class TurnEngine:
 
     async def _decide_turn(self, run: _Run, pcm: bytes, t_end: float) -> None:
         listen = run.turn.listen
-        res = await self._decide.decide(pcm, listen.state, listen.questions)
+        try:
+            res = await self._decide.decide(pcm, listen.state, listen.questions)
+        except asyncio.CancelledError:
+            raise
+        except Exception as e:
+            log.exception("decide raised for turn %s", run.turn.turnId)
+            res = DecideResult(ok=False, error=f"decide_error:{type(e).__name__}")
         ms = int((time.monotonic() - t_end) * 1000)
         if res.ok:
             d = self._decision(run, "voice", answers=res.answers, total_ms=ms, engine_ms=res.latency_ms, usd=res.est_usd)
         else:
             d = self._decision(run, "error", total_ms=ms, engine_ms=res.latency_ms, error=res.error or "error")
-        await self._emit(run, d)
+        self._emit(run, d)
 
     def _decision(self, run: _Run, source: str, *, answers: dict | None = None, total_ms: int = 0,
                   engine_ms: int = 0, usd: float = 0.0, error: str | None = None) -> Decision:
@@ -351,7 +399,7 @@ class TurnEngine:
         if interrupted:
             run.playing = False
             self._pacer.stop()
-            await self._media.kill_audio()
+            await self._kill()
         run.barged = run.barged or interrupted
-        await self._emit(run, self._decision(
+        self._emit(run, self._decision(
             run, "dtmf", answers={q: {"type": "choice", "choice": opt, "confidence": 1.0}}))

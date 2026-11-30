@@ -310,3 +310,119 @@ async def test_close_leaves_no_tasks_and_reports_nothing():
     assert pending == []
     await h.engine.feed_audio(SILENCE)  # no-ops after close
     await h.engine.feed_dtmf("1")
+
+
+class RaisingDecide(FakeDecide):
+    async def decide(self, pcm16k, state, questions):
+        raise RuntimeError("boom")
+
+
+async def test_decide_raising_reports_error():
+    h = Harness(RaisingDecide())
+    try:
+        await h.engine.start(utterance_turn([]))
+        await h.feed(speech() + silence(1500))
+        d = await h.wait_result()
+        assert d.source == "error" and d.error == "decide_error:RuntimeError"
+    finally:
+        await h.engine.close()
+
+
+async def test_slow_on_result_is_not_cancelled_by_next_start_and_order_is_kept():
+    done: list[tuple[str, float]] = []
+    started: list[str] = []
+
+    async def slow(r):
+        started.append(r.turnId)
+        await asyncio.sleep(0.3)
+        done.append((r.turnId, time.monotonic()))
+
+    h = Harness()
+    h.engine._on_result = slow
+    try:
+        await h.engine.start(Turn(turnId="a", say=[], bargeIn=False))  # no listen: TurnEnded at once
+        await asyncio.sleep(0.05)
+        assert started == ["a"] and done == []
+        await h.engine.start(Turn(turnId="b", say=[], bargeIn=False))  # replaces while a's callback runs
+        await asyncio.sleep(0.05)
+        await h.engine.start(Turn(turnId="c", say=[], bargeIn=False))  # b's result is queued, then stale
+        await asyncio.sleep(0.8)
+        assert [i for i, _ in done] == ["a", "c"]  # a finished (not cancelled), b dropped as stale, order kept
+        assert done[1][1] - done[0][1] >= 0.29  # sequential, not concurrent
+    finally:
+        await h.engine.close()
+
+
+async def test_results_delivered_in_order_when_not_stale():
+    order: list[str] = []
+
+    async def slow(r):
+        await asyncio.sleep(0.2)
+        order.append(r.turnId)
+
+    h = Harness()
+    h.engine._on_result = slow
+    try:
+        await h.engine.start(Turn(turnId="a", say=[], bargeIn=False))
+        await asyncio.sleep(0.05)
+        # b is emitted while a's callback is still running; b is the active run so it is delivered after a
+        await h.engine.start(Turn(turnId="b", say=[], bargeIn=False))
+        await asyncio.sleep(0.8)
+        assert order == ["a", "b"]
+    finally:
+        await h.engine.close()
+
+
+async def test_feed_dtmf_does_not_wait_for_on_result():
+    release = asyncio.Event()
+    finished = []
+
+    async def blocking(r):
+        await release.wait()
+        finished.append(r.turnId)
+
+    h = Harness()
+    h.engine._on_result = blocking
+    try:
+        await h.engine.start(utterance_turn(["A prompt that is playing while the key is pressed."]))
+        await asyncio.sleep(0.1)
+        t0 = time.monotonic()
+        await h.engine.feed_dtmf("1")
+        assert time.monotonic() - t0 < 0.1 and finished == []
+        release.set()
+        await asyncio.sleep(0.05)
+        assert finished == ["t1"]
+    finally:
+        await h.engine.close()
+
+
+async def test_close_cancels_blocked_on_result_and_leaves_no_tasks():
+    async def blocking(r):
+        await asyncio.Event().wait()
+
+    h = Harness()
+    h.engine._on_result = blocking
+    await h.engine.start(Turn(turnId="a", say=[], bargeIn=False))
+    await asyncio.sleep(0.05)
+    await h.engine.close()
+    assert [t for t in asyncio.all_tasks() if t is not asyncio.current_task() and not t.done()] == []
+
+
+async def test_on_result_exception_does_not_kill_dispatcher():
+    got: list[str] = []
+
+    async def flaky(r):
+        got.append(r.turnId)
+        if r.turnId == "a":
+            raise RuntimeError("x")
+
+    h = Harness()
+    h.engine._on_result = flaky
+    try:
+        await h.engine.start(Turn(turnId="a", say=[], bargeIn=False))
+        await asyncio.sleep(0.05)
+        await h.engine.start(Turn(turnId="b", say=[], bargeIn=False))
+        await asyncio.sleep(0.05)
+        assert got == ["a", "b"]
+    finally:
+        await h.engine.close()
