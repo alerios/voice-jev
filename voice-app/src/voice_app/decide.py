@@ -1,6 +1,7 @@
 """Client for the decision engine's POST /v1/decide. Never raises."""
 from __future__ import annotations
 
+import asyncio
 import base64
 from dataclasses import dataclass, field
 
@@ -17,10 +18,21 @@ class DecideResult:
 
 
 class DecideClient:
-    def __init__(self, base_url: str, profile: str, timeout_s: float = 4.0):
+    def __init__(self, base_url: str, profile: str, timeout_s: float = 4.0, max_inflight: int = 10,
+                 http: httpx.AsyncClient | None = None):
         self.base_url = base_url.rstrip("/")
         self.profile = profile
         self.timeout_s = timeout_s
+        self.max_inflight = max(1, max_inflight)
+        self._http = http  # shared client owned by the caller; None = one short-lived client per call
+        self._sem: asyncio.Semaphore | None = None
+        self._sem_loop: asyncio.AbstractEventLoop | None = None
+
+    def _semaphore(self) -> asyncio.Semaphore:
+        loop = asyncio.get_running_loop()  # created lazily in the running loop
+        if self._sem is None or self._sem_loop is not loop:
+            self._sem, self._sem_loop = asyncio.Semaphore(self.max_inflight), loop
+        return self._sem
 
     async def decide(self, pcm16k: bytes, state: str, questions: dict) -> DecideResult:
         body = {
@@ -34,8 +46,12 @@ class DecideClient:
             "questions": questions,
         }
         try:
-            async with httpx.AsyncClient(timeout=self.timeout_s) as c:
-                resp = await c.post(f"{self.base_url}/v1/decide", json=body)
+            async with self._semaphore():  # queueing here counts toward the turn's speechEndToDecisionMs
+                if self._http is not None:
+                    resp = await self._http.post(f"{self.base_url}/v1/decide", json=body, timeout=self.timeout_s)
+                else:
+                    async with httpx.AsyncClient(timeout=self.timeout_s) as c:
+                        resp = await c.post(f"{self.base_url}/v1/decide", json=body)
         except httpx.TimeoutException:
             return DecideResult(ok=False, error="timeout")
         except httpx.HTTPError as e:

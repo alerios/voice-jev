@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import logging
+import re
 from collections.abc import Awaitable, Callable
 
 from ..turns import Action, Decision, Listen, Turn, TurnEnded
@@ -241,3 +242,21 @@ class Runner:
             answers=d.answers, bargedIn=d.bargedIn, timing=d.timing, usage=d.usage, error=d.error,
             outcome=d.source if d.source in ("noInput", "error") else "answered",
         )
+
+
+_PLACEHOLDER = re.compile(r"\{[^}]*\}")
+# fixed strings the runner itself says (as separate TTS calls: prefixes and terminal turns)
+FIXED_PROMPTS = (TRANSFER_SAY, DEFAULT_PROMPT_REPEAT, NO_INPUT_REPEAT, "Goodbye.", "Sorry, something went wrong on our side.")
+
+
+def static_prompts(dialogue: Dialogue) -> list[str]:
+    """Every string the runner can say for `dialogue` that has no {placeholder}, deduplicated, in order."""
+    out: list[str] = []
+    cands = list(FIXED_PROMPTS)
+    for n in dialogue.nodes.values():
+        cands += n.say
+        cands += [o.ack for o in n.options.values() if o.ack]
+    for s in cands:
+        if s and not _PLACEHOLDER.search(s) and s not in out:
+            out.append(s)
+    return out

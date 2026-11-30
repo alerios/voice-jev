@@ -71,8 +71,11 @@ class MediaPort(Protocol):
 class Pacer:
     """Sends 20 ms frames in real time, never more than `lead_ms` of audio ahead of the wall clock."""
 
-    def __init__(self, send: Callable[[bytes], Awaitable[None]], lead_ms: int = 200):
+    def __init__(self, send: Callable[[bytes], Awaitable[None]], lead_ms: int = 200,
+                 on_late: Callable[[float], None] | None = None, late_ms: int = 40):
         self._send = send
+        self._on_late = on_late  # called with the lateness in seconds when a frame went out > late_ms late
+        self._late = late_ms / 1000
         self._lead = lead_ms / 1000
         self._queue: deque[bytes] = deque()
         self._worker: asyncio.Task[None] | None = None
@@ -96,8 +99,12 @@ class Pacer:
             wait = self._play_end + step - self._lead - now
             if wait > 0:
                 await asyncio.sleep(wait)
+            sched = now + max(wait, 0.0)  # when this frame was due out
             self._play_end += step
             await self._send(frame)
+            late = loop.time() - sched
+            if self._on_late is not None and late > self._late:
+                self._on_late(late)
 
     def stop(self) -> None:
         self._queue.clear()
@@ -170,11 +177,16 @@ class TurnEngine:
         *,
         barge_in_min_ms: int = 250,
         lead_ms: int = 200,
+        metrics=None,
     ):
         self._media, self._tts, self._decide, self._det = media, tts, decide, detector
         self._voice, self._on_result = voice, on_result
         self._barge_ms = barge_in_min_ms
-        self._pacer = Pacer(media.send_audio, lead_ms)
+        self._metrics = metrics
+        self._pacer = Pacer(
+            media.send_audio, lead_ms,
+            on_late=(lambda _l: metrics.inc("voiceapp_media_frames_late_total")) if metrics is not None else None,
+        )
         self._run: _Run | None = None
         self._closed = False
         self._results: asyncio.Queue[tuple[_Run, Decision | TurnEnded]] = asyncio.Queue()
@@ -231,6 +243,8 @@ class TurnEngine:
         if self._closed or self._run is not run or run.finished:
             return  # stale: the turn was replaced or the engine closed
         run.finished = True
+        if self._metrics is not None and isinstance(result, Decision):
+            self._metrics.inc("voiceapp_decisions_total", result.source)
         self._results.put_nowait((run, result))
         if self._dispatcher is None or self._dispatcher.done():
             self._dispatcher = asyncio.get_running_loop().create_task(self._dispatch())
@@ -366,6 +380,8 @@ class TurnEngine:
             log.exception("decide raised for turn %s", run.turn.turnId)
             res = DecideResult(ok=False, error=f"decide_error:{type(e).__name__}")
         ms = int((time.monotonic() - t_end) * 1000)
+        if self._metrics is not None:
+            self._metrics.observe("voiceapp_decide_ms", ms)
         if res.ok:
             d = self._decision(run, "voice", answers=res.answers, total_ms=ms, engine_ms=res.latency_ms, usd=res.est_usd)
         else:

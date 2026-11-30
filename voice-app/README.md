@@ -20,6 +20,18 @@ TTS_PROVIDER=gemini DECISION_PROFILE=gemini-default DIALOGUE=confirm_only PUBLIC
 Settings: `DECISION_PROFILE`, `DECISION_ENGINE_URL`, `TTS_PROVIDER` (gemini|mock), `TTS_VOICE`, `DIALOGUE`,
 `PUBLIC_WS_BASE`, `CALLS_DIR` (per-call JSON logs, default `calls/`, gitignored).
 
+Load readiness:
+- `TTS_WARM=1` synthesizes every static dialogue prompt (no `{slot}` placeholder, plus the runner's fixed re-prompt,
+  transfer and goodbye lines) once at start-up, in a background task (3 in flight). `/healthz` is up immediately;
+  failures are logged without detail and are non-fatal. `voiceapp_tts_warm_done` is 1 when finished (or when warm-up is off).
+- `DECIDE_MAX_INFLIGHT` (default 10) caps concurrent decision-engine requests; the wait counts toward the turn's
+  `speechEndToDecisionMs`. One shared HTTP client is used.
+- `GET /metrics` (Prometheus text): `voiceapp_active_calls`, `voiceapp_calls_total{reason}`,
+  `voiceapp_decisions_total{source}`, `voiceapp_decide_ms` histogram (le 100/250/500/1000/2000/+Inf),
+  `voiceapp_tts_requests_total`, `voiceapp_tts_cache_hits_total`, `voiceapp_media_frames_late_total` (frames sent
+  more than 40 ms late), `voiceapp_tts_warm_done`. Labels are enums only (unknown values become `other`).
+- The call log has `first_prompt_ms` (media socket connect to the first audio frame sent).
+
 ## Commands
 
 ```bash

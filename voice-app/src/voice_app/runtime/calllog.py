@@ -21,6 +21,12 @@ class CallLog:
         self.data["turns"].append({"at": time.time(), **fields})
         self._write()
 
+    def set(self, **fields) -> None:
+        if self._closed:
+            return
+        self.data.update(fields)
+        self._write()
+
     def close(self, reason: str) -> None:
         if self._closed:
             return

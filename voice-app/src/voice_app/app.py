@@ -13,17 +13,18 @@ from pathlib import Path
 from typing import Any
 
 import httpx
-from fastapi import FastAPI, WebSocket
+from fastapi import FastAPI, Response, WebSocket
 from starlette.websockets import WebSocketDisconnect, WebSocketState
 
 from .audio import FRAME_BYTES
 from .config import Settings
 from .decide import DecideClient
+from .metrics import Metrics
 from .runtime.backends import Appointments
 from .runtime.calllog import CallLog
 from .runtime.dialogue import Dialogue, DialogueError, load as load_dialogue
-from .runtime.runner import Runner
-from .tts import make_tts
+from .runtime.runner import Runner, static_prompts
+from .tts import CachedTts, make_tts, warm
 from .turns import Turn, TurnEngine
 from .vad import SileroVad, TurnDetector
 
@@ -75,10 +76,17 @@ class WsMedia:
     def __init__(self) -> None:
         self.ws: WebSocket | None = None
         self.closed = False
+        self.connected_at: float | None = None
+        self.on_first_audio = None  # called once with ms from media connect to the first frame sent
+        self._first_sent = False
 
     async def send_audio(self, frame: bytes) -> None:
         if self.ws is not None and not self.closed:
             await self.ws.send_bytes(frame)
+            if not self._first_sent:
+                self._first_sent = True
+                if self.on_first_audio is not None and self.connected_at is not None:
+                    self.on_first_audio(int((time.monotonic() - self.connected_at) * 1000))
 
     async def kill_audio(self) -> None:
         if self.ws is not None and not self.closed:
@@ -130,6 +138,8 @@ class CallContext:
         if self.finished:
             return
         self.finished = True
+        if self.registry.metrics is not None:
+            self.registry.metrics.inc("voiceapp_calls_total", reason)
         self.registry.forget(self)
         me = asyncio.current_task()
         for t in (self.timer, self.pump):
@@ -155,7 +165,8 @@ class CallContext:
 
 
 class CallRegistry:
-    def __init__(self) -> None:
+    def __init__(self, metrics: Metrics | None = None) -> None:
+        self.metrics = metrics
         self._by_sid: dict[str, CallContext] = {}
         self._by_token: dict[str, CallContext] = {}
         self._bg: set[asyncio.Task] = set()
@@ -209,7 +220,8 @@ def create_app(settings: Settings | None = None, deps: Deps | None = None) -> Fa
     settings = settings or Settings.from_env()  # `uvicorn --factory voice_app.app:create_app` reads the env
     deps = deps or Deps()
     install_log_redaction()
-    registry = CallRegistry()
+    metrics = Metrics()
+    registry = CallRegistry(metrics)
     dialogues: dict[str, Dialogue] = {}
 
     def get_dialogue(name: str) -> Dialogue:
@@ -219,27 +231,65 @@ def create_app(settings: Settings | None = None, deps: Deps | None = None) -> Fa
 
     get_dialogue(settings.dialogue)  # fail fast on a bad default
 
+    async def run_warm(tts) -> None:
+        """Background: never blocks readiness, never raises. Calls arriving meanwhile share in-flight synths."""
+        try:
+            prompts = static_prompts(get_dialogue(settings.dialogue))
+            ok, failed = await warm(tts, settings.tts_voice, prompts, concurrency=3)
+            log.info("TTS warm-up done: %d ok, %d failed", ok, failed)
+        except asyncio.CancelledError:
+            raise
+        except Exception as e:
+            log.warning("TTS warm-up aborted: %s", type(e).__name__)
+        metrics.set("voiceapp_tts_warm_done", 1)
+
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         http: httpx.AsyncClient | None = None
+        decide_http: httpx.AsyncClient | None = None
         tts = deps.tts
         if tts is None:
             if settings.tts_provider != "mock":
                 http = httpx.AsyncClient(timeout=30)
             tts = make_tts(settings, http)
-        decide = deps.decide or DecideClient(settings.decision_engine_url, settings.decision_profile)
+        if isinstance(tts, CachedTts):
+            tts.metrics = metrics
+        decide = deps.decide
+        if decide is None:
+            n = max(1, settings.decide_max_inflight)
+            decide_http = httpx.AsyncClient(
+                limits=httpx.Limits(max_connections=n + 5, max_keepalive_connections=n))
+            decide = DecideClient(
+                settings.decision_engine_url, settings.decision_profile,
+                max_inflight=n, http=decide_http)
+        warm_task: asyncio.Task | None = None
+        if settings.tts_warm:
+            metrics.set("voiceapp_tts_warm_done", 0)
+            warm_task = asyncio.get_running_loop().create_task(run_warm(tts), name="tts-warm")
+        else:
+            metrics.set("voiceapp_tts_warm_done", 1)
         session = deps.vad_session or SileroVad.load_session(MODEL)  # ONE shared ONNX session
         app.state.tts, app.state.decide, app.state.vad_session = tts, decide, session
         try:
             yield
         finally:
+            if warm_task is not None:
+                warm_task.cancel()
+                await asyncio.gather(warm_task, return_exceptions=True)
             await registry.shutdown()
-            if http is not None:
-                await http.aclose()
+            for h in (http, decide_http):
+                if h is not None:
+                    await h.aclose()
 
     app = FastAPI(lifespan=lifespan)
     app.state.registry = registry
     app.state.settings = settings
+    app.state.metrics = metrics
+
+    @app.get("/metrics")
+    async def metrics_endpoint() -> Response:
+        metrics.set("voiceapp_active_calls", registry.size())
+        return Response(metrics.render(), media_type="text/plain; version=0.0.4; charset=utf-8")
 
     @app.get("/healthz")
     async def healthz() -> dict:
@@ -272,8 +322,9 @@ def create_app(settings: Settings | None = None, deps: Deps | None = None) -> Fa
         detector = TurnDetector(SileroVad(session=app.state.vad_session))
         ctx.engine = TurnEngine(
             ctx.media, app.state.tts, app.state.decide, detector, settings.tts_voice,
-            on_result=lambda r: ctx.runner.on_result(r),
+            on_result=lambda r: ctx.runner.on_result(r), metrics=metrics,
         )
+        ctx.media.on_first_audio = lambda ms: ctx.log.set(first_prompt_ms=ms)
         caller = data.get("from") if isinstance(data.get("from"), str) else ""
         ctx.runner = Runner(
             dlg, Appointments(), ctx.log, send_turn=ctx.turns.put_nowait, end_call=ctx.end_call, caller=caller,
@@ -359,6 +410,7 @@ def create_app(settings: Settings | None = None, deps: Deps | None = None) -> Fa
             await ws.close(code=4404)
             return
         ctx.media.ws = ws
+        ctx.media.connected_at = time.monotonic()
         try:
             while True:
                 msg = await ws.receive()

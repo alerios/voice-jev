@@ -23,6 +23,8 @@ class Settings:
     gemini_api_key: str = ""
     calls_dir: str = "calls/"
     media_connect_timeout_s: float = 60.0
+    tts_warm: bool = False
+    decide_max_inflight: int = 10
 
     @classmethod
     def from_env(cls, load_dotenv_file: bool = True) -> "Settings":
@@ -42,6 +44,8 @@ class Settings:
             gemini_api_key=e.get("GEMINI_API_KEY", ""),
             calls_dir=e.get("CALLS_DIR") or d.calls_dir,
             media_connect_timeout_s=float((e.get("MEDIA_CONNECT_TIMEOUT_S") or "").strip() or d.media_connect_timeout_s),
+            tts_warm=(e.get("TTS_WARM") or "").strip().lower() in ("1", "true", "yes", "on"),
+            decide_max_inflight=int((e.get("DECIDE_MAX_INFLIGHT") or "").strip() or d.decide_max_inflight),
         )
 
     def __repr__(self) -> str:  # never leak the key

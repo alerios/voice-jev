@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import logging
 from typing import Protocol
 
 import httpx
@@ -11,6 +12,7 @@ import numpy as np
 from voice_app.audio import resample, to_int16
 from voice_app.config import Settings
 
+log = logging.getLogger(__name__)
 BASE = "https://generativelanguage.googleapis.com/v1beta/models"
 OUT_RATE = 16000
 GEMINI_RATE = 24000
@@ -82,14 +84,19 @@ class MockTts:
 
 
 class CachedTts:
-    def __init__(self, inner: TtsClient):
+    def __init__(self, inner: TtsClient, metrics=None):
         self._inner = inner
+        self.metrics = metrics
         self._cache: dict[tuple[str, str], bytes] = {}
         self._inflight: dict[tuple[str, str], asyncio.Task[bytes]] = {}
 
     async def synth(self, text: str, voice: str) -> bytes:
         k = (voice, text)
+        if self.metrics is not None:
+            self.metrics.inc("voiceapp_tts_requests_total")
         if k in self._cache:
+            if self.metrics is not None:
+                self.metrics.inc("voiceapp_tts_cache_hits_total")
             return self._cache[k]
         task = self._inflight.get(k)
         if task is None:
@@ -102,6 +109,26 @@ class CachedTts:
         self._inflight.pop(k, None)
         if not t.cancelled() and t.exception() is None:
             self._cache[k] = t.result()
+
+
+async def warm(tts, voice: str, prompts: list[str], concurrency: int = 3) -> tuple[int, int]:
+    """Synthesize each prompt once with bounded concurrency. Failures are logged (type only) and skipped."""
+    sem = asyncio.Semaphore(concurrency)
+    results = {"ok": 0, "failed": 0}
+
+    async def one(text: str) -> None:
+        async with sem:
+            try:
+                await tts.synth(text, voice)
+                results["ok"] += 1
+            except asyncio.CancelledError:
+                raise
+            except Exception as e:
+                results["failed"] += 1
+                log.warning("TTS warm-up failed for a prompt: %s", type(e).__name__)
+
+    await asyncio.gather(*(one(p) for p in prompts))
+    return results["ok"], results["failed"]
 
 
 def make_tts(settings: Settings, http: httpx.AsyncClient | None = None) -> TtsClient:
