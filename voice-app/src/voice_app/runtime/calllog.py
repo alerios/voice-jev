@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import re
 import time
 from pathlib import Path
 
@@ -9,7 +10,8 @@ from pathlib import Path
 class CallLog:
     def __init__(self, path_dir: str = "calls/", call_sid: str = "unknown"):
         self.call_sid = call_sid
-        self._path = Path(path_dir) / f"{call_sid}.json"
+        safe = re.sub(r"[^A-Za-z0-9._-]", "_", call_sid).replace("..", "_") or "unknown"
+        self._path = Path(path_dir) / f"{safe}.json"
         self.data: dict = {"call_sid": call_sid, "startedAt": time.time(), "turns": [], "reason": None}
         self._closed = False
 

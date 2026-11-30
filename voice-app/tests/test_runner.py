@@ -207,3 +207,136 @@ nodes:
         load((base % ("b", "end_call")).replace("options: {\"yes\": {next: b}}", "options: {\"no\": {next: b}}"))
     with pytest.raises(dlg.DialogueError, match="start"):
         load((base % ("b", "end_call")).replace("start: a", "start: q"))
+
+
+# ---- review fixes ---------------------------------------------------------------------------
+
+async def test_backend_failure_on_book_transfers(tmp_path):
+    h = Harness(tmp_path)
+
+    def boom(slot, key):
+        raise RuntimeError("db down")
+
+    h.backends.book = boom
+    await h.runner.start()
+    await h.say("schedule_new")
+    await h.say("morning")
+    await h.say("slot_1")
+    await h.say("yes")
+    assert h.turn.action.name == "transfer_call" and h.turn.say[-1] == "Transferring you to an agent now."
+    await h.runner.on_result(TurnEnded(turnId=h.turn.turnId, action=h.turn.action))
+    assert h.ended == ["transfer"]
+    data = json.loads((tmp_path / "CA1.json").read_text())
+    assert data["reason"] == "transfer"
+    assert "backend_error" in [t.get("outcome") for t in data["turns"]]
+
+
+async def test_backend_failure_on_cancel_transfers(tmp_path):
+    h = Harness(tmp_path)
+    h.backends.cancel = lambda *a: (_ for _ in ()).throw(RuntimeError("x"))
+    await h.runner.start()
+    await h.say("cancel")
+    await h.say("yes")
+    await h.say("yes")
+    assert h.turn.action.name == "transfer_call"
+
+
+OVR = """
+start: a
+nodes:
+  a:
+    say: ["Hi"]
+    onLowConfidence: %s
+    onNoInput: %s
+    onError: %s
+    listen:
+      mode: utterance
+      question: {id: q, type: choice, instructions: "x", options: {"yes": "y"}}
+    options: {"yes": {next: end1}}
+  alt: {say: ["Alt"], action: end_call, reason: alt}
+  end1: {say: ["Bye"], action: end_call}
+"""
+
+
+def _ovr(tmp_path, low="null", noin="null", err="null"):
+    p = tmp_path / "o.yaml"
+    p.write_text(OVR % (low, noin, err))
+    h = Harness(tmp_path)
+    h.runner = Runner(dlg.load(str(p)), h.backends, h.log, h.turns.append, h._end)
+    return h
+
+
+async def test_on_low_confidence_override_goes_to_node(tmp_path):
+    h = _ovr(tmp_path, low="alt")
+    await h.runner.start()
+    await h.say("yes", p=0.1, qid="q")
+    await h.say("yes", p=0.1, qid="q")
+    assert h.turn.say == ["Alt"]
+
+
+async def test_on_no_input_override_transfer(tmp_path):
+    h = _ovr(tmp_path, noin="transfer")
+    await h.runner.start()
+    await h.raw(source="noInput")
+    await h.raw(source="noInput")
+    assert h.turn.action.name == "transfer_call"
+
+
+async def test_on_error_override_end(tmp_path):
+    h = _ovr(tmp_path, err="end", low="alt")
+    await h.runner.start()
+    await h.raw(source="error")
+    await h.raw(source="error")
+    assert h.turn.action.name == "end_call" and h.turn.say == ["Goodbye."]
+
+
+def test_override_unknown_node_and_typos_rejected(tmp_path):
+    p = tmp_path / "o.yaml"
+    p.write_text(OVR % ("nowhere", "null", "null"))
+    with pytest.raises(dlg.DialogueError, match="unknown node"):
+        dlg.load(str(p))
+    p.write_text((OVR % ("null", "null", "null")).replace("onNoInput", "onNoInptu"))
+    with pytest.raises(dlg.DialogueError):
+        dlg.load(str(p))
+
+
+def test_reserved_question_id_rejected(tmp_path):
+    for qid in ("wants_human", "frustration"):
+        p = tmp_path / "r.yaml"
+        p.write_text((OVR % ("null", "null", "null")).replace("id: q,", f"id: {qid},"))
+        with pytest.raises(dlg.DialogueError, match="reserved"):
+            dlg.load(str(p))
+
+
+def test_say_only_cycle_rejected(tmp_path):
+    p = tmp_path / "c.yaml"
+    p.write_text('start: a\nnodes:\n  a: {say: ["x"], next: b}\n  b: {say: ["y"], next: a}\n')
+    with pytest.raises(dlg.DialogueError, match="cycle"):
+        dlg.load(str(p))
+
+
+def test_call_sid_sanitized(tmp_path):
+    for sid in ("../../etc/passwd", "a/b\\c", ".."):
+        lg = CallLog(str(tmp_path / "calls"), sid)
+        lg.close("x")
+        files = list((tmp_path / "calls").glob("*.json"))
+        assert all(f.parent == tmp_path / "calls" for f in files)
+        assert ".." not in lg._path.name and "/" not in lg._path.name
+    assert CallLog(str(tmp_path), "CA-1.x_y")._path.name == "CA-1.x_y.json"
+
+
+async def test_abort_closes_log_and_is_idempotent(tmp_path):
+    h = Harness(tmp_path)
+    await h.runner.start()
+    t = h.turn
+    await h.runner.abort("hangup")
+    await h.runner.abort("media_closed")
+    await h.say("schedule_new")  # ignored after abort
+    assert h.turn is t and not h.ended
+    assert json.loads((tmp_path / "CA1.json").read_text())["reason"] == "hangup"
+    h2 = Harness(tmp_path / "b", "confirm_only")
+    await h2.runner.start()
+    await h2.say("no")
+    await h2.runner.on_result(TurnEnded(turnId=h2.turn.turnId, action=h2.turn.action))
+    await h2.runner.abort("hangup")  # after the call ended: no-op
+    assert json.loads((tmp_path / "b" / "CA1.json").read_text())["reason"] == "completed"

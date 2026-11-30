@@ -4,10 +4,12 @@ from __future__ import annotations
 from pathlib import Path
 
 import yaml
-from pydantic import BaseModel, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 ACTIONS = {"end_call", "transfer_call"}
 EFFECTS = {"book", "cancel"}
+FALLBACK_LITERALS = {"transfer", "end"}
+RESERVED_QUESTION_IDS = {"wants_human", "frustration"}
 RESERVED = {"other", "wants_human", "frustration"}
 
 
@@ -16,6 +18,8 @@ class DialogueError(ValueError):
 
 
 class Question(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     id: str
     type: str = "choice"
     instructions: str
@@ -23,6 +27,8 @@ class Question(BaseModel):
 
 
 class ListenSpec(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     mode: str = "utterance"
     windowMs: int = 3000
     question: Question
@@ -30,6 +36,8 @@ class ListenSpec(BaseModel):
 
 
 class Option(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     next: str
     threshold: float | None = None
     effect: str | None = None  # book | cancel: a backend call on this answer
@@ -38,6 +46,8 @@ class Option(BaseModel):
 
 
 class Node(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     say: list[str] = Field(default_factory=list)
     bargeIn: bool = True
     listen: ListenSpec | None = None
@@ -46,10 +56,15 @@ class Node(BaseModel):
     next: str | None = None  # say-only nodes
     action: str | None = None
     reason: str = "completed"
+    onLowConfidence: str | None = None  # node id | "transfer" | "end": replaces the step after the one re-prompt
+    onNoInput: str | None = None
+    onError: str | None = None
     prefetch: str | None = None  # "slots": fetch offered slots from the backend before speaking
 
 
 class Dialogue(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     name: str = ""
     start: str
     slot: str | None = None  # fixed slot (confirm-only dialogue)
@@ -65,6 +80,10 @@ def _validate(d: Dialogue) -> None:
             raise DialogueError(f"{where}: bad action '{n.action}' (allowed: {sorted(ACTIONS)})")
         if n.next is not None and n.next not in d.nodes:
             raise DialogueError(f"{where}: unknown next node '{n.next}'")
+        for fld in ("onLowConfidence", "onNoInput", "onError"):
+            v = getattr(n, fld)
+            if v is not None and v not in FALLBACK_LITERALS and v not in d.nodes:
+                raise DialogueError(f"{where}: {fld} references unknown node '{v}'")
         if n.listen is None:
             if n.options:
                 raise DialogueError(f"{where}: options without a listen block")
@@ -73,6 +92,8 @@ def _validate(d: Dialogue) -> None:
             continue
         if n.action is not None:
             raise DialogueError(f"{where}: a listening node cannot have an action")
+        if n.listen.question.id in RESERVED_QUESTION_IDS:
+            raise DialogueError(f"{where}: question id '{n.listen.question.id}' is reserved")
         opts = n.listen.question.options
         if not opts:
             raise DialogueError(f"{where}: missing option list for question '{n.listen.question.id}'")
@@ -97,6 +118,16 @@ def _validate(d: Dialogue) -> None:
                 raise DialogueError(f"{where}: dtmf '{digit}' maps to missing option '{o}'")
 
 
+def _check_say_only_cycles(d: Dialogue) -> None:
+    for start in d.nodes:
+        seen, cur = set(), start
+        while cur is not None and d.nodes[cur].listen is None and d.nodes[cur].action is None:
+            if cur in seen:
+                raise DialogueError(f"say-only nodes form a cycle through '{cur}'")
+            seen.add(cur)
+            cur = d.nodes[cur].next
+
+
 def load(name: str) -> Dialogue:
     """`name` is a bundled dialogue ('u2_inbound') or a path to a YAML file."""
     path = Path(name)
@@ -113,4 +144,5 @@ def load(name: str) -> Dialogue:
     except ValidationError as e:
         raise DialogueError(f"invalid dialogue {name}: {e}") from e
     _validate(d)
+    _check_say_only_cycles(d)
     return d

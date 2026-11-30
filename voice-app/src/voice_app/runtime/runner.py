@@ -65,7 +65,7 @@ class Runner:
         if result.source == "noInput":
             self._no_input()
         elif result.source == "error":
-            self._low_confidence(node)
+            self._low_confidence(node, "error")
         else:
             self._decide(node, result)
 
@@ -118,29 +118,66 @@ class Runner:
             self.ctx["pref"] = opt
         if spec.effect == "book":
             key = f"{self.log.call_sid}:{self._turn.turnId}"
-            self.backends.book(self.ctx["slot"], key)
+            try:
+                self.backends.book(self.ctx["slot"], key)
+            except Exception as e:
+                self._backend_error("book", e)
+                return
             self._booked = True
             self.log.turn(turnId=self._turn.turnId, node=self._node_id, outcome="booked", slot=self.ctx["slot"])
         elif spec.effect == "cancel":
             key = f"{self.log.call_sid}:{self._turn.turnId}"
-            self.backends.cancel(self.ctx["appt_id"], key)
+            try:
+                self.backends.cancel(self.ctx["appt_id"], key)
+            except Exception as e:
+                self._backend_error("cancel", e)
+                return
             self.log.turn(turnId=self._turn.turnId, node=self._node_id, outcome="cancelled")
         ack = [self._fmt(spec.ack)] if spec.ack else []
         self._enter(spec.next, prefix=ack)
 
-    def _low_confidence(self, node: Node) -> None:
+    def _low_confidence(self, node: Node, kind: str = "low") -> None:
         self._low += 1
         if self._low == 1:
             self._enter(self._node_id, prefix=[DEFAULT_PROMPT_REPEAT], keep_counters=True)
-        else:
-            self._transfer()
+            return
+        override = node.onError if kind == "error" and node.onError else node.onLowConfidence
+        self._fallback(override, default_transfer=True)
 
     def _no_input(self) -> None:
+        node = self.dialogue.nodes[self._node_id]
         self._noinput += 1
         if self._noinput == 1:
             self._enter(self._node_id, prefix=[NO_INPUT_REPEAT], keep_counters=True)
         else:
-            self._terminal(["Goodbye."], "end_call", "no_input")
+            self._fallback(node.onNoInput, default_transfer=False)
+
+    def _fallback(self, override: str | None, default_transfer: bool) -> None:
+        if override is None:
+            override = "transfer" if default_transfer else "end"
+            end_reason = "no_input"
+        else:
+            end_reason = "completed"
+        if override == "transfer":
+            self._transfer()
+        elif override == "end":
+            self._terminal(["Goodbye."], "end_call", end_reason)
+        else:
+            self._enter(override)
+
+    async def abort(self, reason: str) -> None:
+        """Hang-up / media loss: close the log with `reason` and drop all pending state. Idempotent, and a
+        no-op after the call ended. Later results are ignored. Does not call end_call (the caller is gone)."""
+        if self._finished:
+            return
+        self._finished = True
+        self._turn = None
+        self.log.close(reason)
+
+    def _backend_error(self, op: str, e: Exception) -> None:
+        log.exception("backend %s failed", op)
+        self.log.turn(turnId=self._turn.turnId, node=self._node_id, outcome="backend_error", error=f"{op}: {e}")
+        self._terminal(["Sorry, something went wrong on our side.", TRANSFER_SAY], "transfer_call", "transfer")
 
     def _transfer(self) -> None:
         self._terminal([TRANSFER_SAY], "transfer_call", "transfer")
