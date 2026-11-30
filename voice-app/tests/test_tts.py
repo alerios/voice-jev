@@ -164,3 +164,98 @@ async def test_gemini_two_text_only_400s_raise_key_free():
         with pytest.raises(RuntimeError) as ei:
             await GeminiTts(KEY, MODEL, http).synth("hi", "Kore")
     assert route.call_count == 2 and KEY not in str(ei.value)
+
+
+# ---- Cloudflare Workers AI (Deepgram Aura) ----
+import struct
+
+from voice_app.tts import CloudflareTts
+
+CF_ACCT, CF_TOKEN, CF_MODEL = "acct123", "cf-sekret-token", "@cf/deepgram/aura-1"
+CF_URL = f"https://api.cloudflare.com/client/v4/accounts/{CF_ACCT}/ai/run/{CF_MODEL}"
+
+
+def _wav(pcm: bytes, rate: int = 16000, bogus_sizes: bool = True) -> bytes:
+    size = 0x7FFFFFFF if bogus_sizes else len(pcm)
+    hdr = (b"RIFF" + struct.pack("<I", size) + b"WAVEfmt " + struct.pack("<IHHIIHH", 16, 1, 1, rate, rate * 2, 2, 16)
+           + b"data" + struct.pack("<I", size))
+    return hdr + pcm
+
+
+@respx.mock
+async def test_cloudflare_request_shape():
+    route = respx.post(CF_URL).mock(return_value=httpx.Response(200, content=_wav(b"\x01\x00" * 160)))
+    async with httpx.AsyncClient() as http:
+        await CloudflareTts(CF_ACCT, CF_TOKEN, CF_MODEL, http).synth("hola", "luna")
+    req = route.calls.last.request
+    assert req.headers["authorization"] == f"Bearer {CF_TOKEN}"
+    assert CF_TOKEN not in str(req.url)
+    assert json.loads(req.content) == {"text": "hola", "speaker": "luna", "encoding": "linear16",
+                                       "container": "wav", "sample_rate": 16000}
+
+
+@respx.mock
+async def test_cloudflare_wav_with_streaming_header_parsed():
+    pcm = (np.arange(8000) % 100).astype("<i2").tobytes()
+    respx.post(CF_URL).mock(return_value=httpx.Response(200, content=_wav(pcm)))
+    async with httpx.AsyncClient() as http:
+        out = await CloudflareTts(CF_ACCT, CF_TOKEN, CF_MODEL, http).synth("x", "asteria")
+    assert out == pcm
+
+
+@respx.mock
+async def test_cloudflare_other_rate_resampled_and_odd_byte_trimmed():
+    respx.post(CF_URL).mock(return_value=httpx.Response(200, content=_wav(b"\x00\x00" * 12000 + b"\x07", rate=24000)))
+    async with httpx.AsyncClient() as http:
+        out = await CloudflareTts(CF_ACCT, CF_TOKEN, CF_MODEL, http).synth("x", "asteria")
+    assert len(out) == 16000
+
+
+@respx.mock
+@pytest.mark.parametrize("voice", ["Kore", "", "kore"])
+async def test_cloudflare_gemini_default_voice_not_sent(voice):
+    route = respx.post(CF_URL).mock(return_value=httpx.Response(200, content=_wav(b"\x00\x00" * 160)))
+    async with httpx.AsyncClient() as http:
+        await CloudflareTts(CF_ACCT, CF_TOKEN, CF_MODEL, http).synth("x", voice)
+    assert json.loads(route.calls.last.request.content)["speaker"] == "asteria"
+
+
+@respx.mock
+@pytest.mark.parametrize("status", [401, 429, 500])
+async def test_cloudflare_errors_are_key_free(status, caplog):
+    caplog.set_level(logging.DEBUG)
+    respx.post(CF_URL).mock(return_value=httpx.Response(status, text=f"bad {CF_TOKEN}"))
+    async with httpx.AsyncClient() as http:
+        with pytest.raises(RuntimeError) as ei:
+            await CloudflareTts(CF_ACCT, CF_TOKEN, CF_MODEL, http).synth("x", "asteria")
+    assert str(status) in str(ei.value)
+    assert CF_TOKEN not in str(ei.value) and CF_TOKEN not in caplog.text and CF_ACCT not in str(ei.value)
+
+
+@respx.mock
+async def test_cloudflare_non_audio_body_is_error():
+    respx.post(CF_URL).mock(return_value=httpx.Response(200, content=b'{"success":false}'))
+    async with httpx.AsyncClient() as http:
+        with pytest.raises(RuntimeError, match="no audio"):
+            await CloudflareTts(CF_ACCT, CF_TOKEN, CF_MODEL, http).synth("x", "asteria")
+
+
+def test_cloudflare_settings_and_factory(monkeypatch):
+    for k in ("TTS_PROVIDER", "TTS_MODEL", "TTS_VOICE", "CLOUDFLARE_ACCOUNT_ID", "CLOUDFLARE_API_TOKEN"):
+        monkeypatch.delenv(k, raising=False)
+    monkeypatch.setenv("TTS_PROVIDER", "cloudflare")
+    monkeypatch.setenv("CLOUDFLARE_ACCOUNT_ID", CF_ACCT)
+    monkeypatch.setenv("CLOUDFLARE_API_TOKEN", CF_TOKEN)
+    s = Settings.from_env(load_dotenv_file=False)
+    assert (s.tts_model, s.tts_voice) == (CF_MODEL, "asteria")
+    assert CF_TOKEN not in repr(s) and CF_ACCT not in repr(s)
+    t = make_tts(s)
+    assert isinstance(t, CachedTts) and isinstance(t._inner, CloudflareTts)
+    monkeypatch.setenv("TTS_VOICE", "Kore")
+    assert Settings.from_env(load_dotenv_file=False).tts_voice == "asteria"
+    monkeypatch.setenv("TTS_VOICE", "luna")
+    assert Settings.from_env(load_dotenv_file=False).tts_voice == "luna"
+    monkeypatch.setenv("TTS_PROVIDER", "gemini")
+    monkeypatch.delenv("TTS_VOICE")
+    g = Settings.from_env(load_dotenv_file=False)
+    assert (g.tts_model, g.tts_voice) == ("gemini-2.5-flash-preview-tts", "Kore")

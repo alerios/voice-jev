@@ -18,7 +18,7 @@ TTS_PROVIDER=gemini DECISION_PROFILE=gemini-default DIALOGUE=confirm_only PUBLIC
   uv run uvicorn --factory voice_app.app:create_app --host 127.0.0.1 --port 8100 --ws-max-size 65536
 ```
 
-Settings: `DECISION_PROFILE`, `DECISION_ENGINE_URL`, `TTS_PROVIDER` (gemini|mock), `TTS_VOICE`, `DIALOGUE`,
+Settings: `DECISION_PROFILE`, `DECISION_ENGINE_URL`, `TTS_PROVIDER` (gemini|cloudflare|mock), `TTS_VOICE`, `DIALOGUE`,
 `PUBLIC_WS_BASE`, `CALLS_DIR` (per-call JSON logs, default `calls/`, gitignored), `TTS_TIMEOUT_S` (TTS HTTP timeout,
 default 8). The app also closes with 1009 any media frame over 64 KiB or /app message over 256 KiB; keep
 `--ws-max-size 65536` on uvicorn so oversized frames are rejected before buffering.
@@ -90,7 +90,18 @@ TTS_PROVIDER=gemini DECISION_PROFILE=gemini-default DIALOGUE=u2_inbound TTS_WARM
   uv run uvicorn --factory voice_app.app:create_app --host 0.0.0.0 --port 8100 --ws-max-size 65536
 ```
 
-TTS quota warning: real Gemini TTS needs a paid or quota-raised key. `TTS_WARM=1` costs one synth request per static
+TTS providers:
+- `gemini` (default): `TTS_MODEL=gemini-2.5-flash-preview-tts`, `TTS_VOICE=Kore`, key `GEMINI_API_KEY`.
+- `cloudflare`: Workers AI Deepgram Aura. Env `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN` (Authorization header only).
+  `TTS_MODEL` defaults to `@cf/deepgram/aura-1`, `TTS_VOICE` is the Aura `speaker` (`asteria` default, `luna`, ...). When the
+  provider is cloudflare and `TTS_VOICE` is unset or the Gemini default `Kore`, `asteria` is used (`Kore` is never sent).
+  Request: `{"text","speaker","encoding":"linear16","container":"wav","sample_rate":16000}`; the response is a WAV with
+  streaming-style (bogus) size fields, parsed without a decoder. Observed live: about 0.5-0.9 s for 30-55 characters.
+  Quota: the Workers AI free allocation is 10,000 neurons/day. The response header `cf-ai-neurons` showed 16.36 for a 12-character
+  prompt (one observation; per-character scaling not measured), so the free allocation looks ample for a call test.
+- `mock`: sine tone, no network.
+
+TTS quota warning (Gemini): real Gemini TTS needs a paid or quota-raised key. `TTS_WARM=1` costs one synth request per static
 prompt on every process start (10 for `u2_inbound`, more if the 400 retry fires), and the free tier allows 10 requests/day,
 so one warm-up alone uses the whole free quota. Use `TTS_PROVIDER=mock` or leave `TTS_WARM` off on a free key.
 

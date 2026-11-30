@@ -1,16 +1,17 @@
-"""TTS clients: Gemini, a mock tone generator, and a (voice, text) cache. Output is 16 kHz s16le mono."""
+"""TTS clients: Gemini, Cloudflare Workers AI (Deepgram Aura), a mock tone generator, and a (voice, text) cache. Output is 16 kHz s16le mono."""
 from __future__ import annotations
 
 import asyncio
 import base64
 import logging
+import struct
 from typing import Protocol
 
 import httpx
 import numpy as np
 
 from voice_app.audio import resample, to_int16
-from voice_app.config import Settings
+from voice_app.config import CLOUDFLARE_DEFAULT_VOICE, Settings
 
 log = logging.getLogger(__name__)
 BASE = "https://generativelanguage.googleapis.com/v1beta/models"
@@ -71,6 +72,48 @@ class GeminiTts:
             raise RuntimeError(f"Gemini TTS returned no audio (blockReason={reason})") from None
         pcm = to_int16(raw[: len(raw) - len(raw) % 2])
         return resample(pcm, GEMINI_RATE, OUT_RATE).astype("<i2").tobytes()
+
+
+def _wav_pcm(raw: bytes) -> tuple[bytes, int] | None:
+    """(pcm bytes, sample rate) from a mono s16le WAV. Aura streams with bogus 0x7fffffff sizes, so ignore them."""
+    if len(raw) < 12 or raw[:4] != b"RIFF" or raw[8:12] != b"WAVE":
+        return None
+    pos, rate = 12, None
+    while pos + 8 <= len(raw):
+        cid, size = raw[pos : pos + 4], struct.unpack("<I", raw[pos + 4 : pos + 8])[0]
+        body = pos + 8
+        if cid == b"fmt " and body + 16 <= len(raw):
+            fmt, ch, rate, _, _, bits = struct.unpack("<HHIIHH", raw[body : body + 16])
+            if (fmt, ch, bits) != (1, 1, 16):
+                return None
+        elif cid == b"data":
+            return (raw[body:], rate) if rate else None
+        pos = body + size + (size & 1)
+    return None
+
+
+class CloudflareTts:
+    """Workers AI `@cf/deepgram/aura-1`: JSON request, WAV (linear16) response. Token only in the Authorization header."""
+
+    def __init__(self, account_id: str, api_token: str, model: str, http: httpx.AsyncClient):
+        self._acct, self._token, self._model, self._http = account_id, api_token, model, http
+
+    async def synth(self, text: str, voice: str) -> bytes:
+        if not voice or voice.lower() == "kore":  # Gemini's default voice name is not an Aura speaker
+            voice = CLOUDFLARE_DEFAULT_VOICE
+        body = {"text": text, "speaker": voice, "encoding": "linear16", "container": "wav", "sample_rate": OUT_RATE}
+        r = await self._http.post(
+            f"https://api.cloudflare.com/client/v4/accounts/{self._acct}/ai/run/{self._model}",
+            json=body, headers={"Authorization": f"Bearer {self._token}"},
+        )
+        if r.status_code != 200:
+            raise RuntimeError(f"Cloudflare TTS failed: HTTP {r.status_code}")
+        parsed = _wav_pcm(r.content)
+        if parsed is None or len(parsed[0]) < 2:
+            raise RuntimeError("Cloudflare TTS returned no audio")
+        raw, rate = parsed
+        pcm = to_int16(raw[: len(raw) - len(raw) % 2])
+        return resample(pcm, rate, OUT_RATE).astype("<i2").tobytes()
 
 
 class MockTts:
@@ -135,5 +178,7 @@ def make_tts(settings: Settings, http: httpx.AsyncClient | None = None) -> TtsCl
     """Pass `http` to own and close the client yourself; otherwise one is created and never closed."""
     if settings.tts_provider == "mock":
         return CachedTts(MockTts())
-    http = http or httpx.AsyncClient(timeout=30)
+    http = http or httpx.AsyncClient(timeout=settings.tts_timeout_s if settings.tts_provider == "cloudflare" else 30)
+    if settings.tts_provider == "cloudflare":
+        return CachedTts(CloudflareTts(settings.cloudflare_account_id, settings.cloudflare_api_token, settings.tts_model, http))
     return CachedTts(GeminiTts(settings.gemini_api_key, settings.tts_model, http))

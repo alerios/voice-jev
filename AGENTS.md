@@ -52,7 +52,7 @@ uv run pytest -q                          # no keys needed; FAILS if the model i
 uv run uvicorn --factory voice_app.app:create_app --host 127.0.0.1 --port 8100 --ws-max-size 65536
 ```
 
-Settings come from env / repo-root `.env`: `DECISION_PROFILE`, `DECISION_ENGINE_URL`, `TTS_PROVIDER` (`gemini`|`mock`),
+Settings come from env / repo-root `.env`: `DECISION_PROFILE`, `DECISION_ENGINE_URL`, `TTS_PROVIDER` (`gemini`|`cloudflare`|`mock`; cloudflare = Workers AI Deepgram Aura, needs `CLOUDFLARE_ACCOUNT_ID`/`CLOUDFLARE_API_TOKEN`),
 `TTS_MODEL`, `TTS_VOICE`, `PUBLIC_WS_BASE`, `DIALOGUE`. Thresholds live only in the runner, never in the engine.
 
 ## How the engine is put together

@@ -7,6 +7,8 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
+CLOUDFLARE_DEFAULT_MODEL = "@cf/deepgram/aura-1"
+CLOUDFLARE_DEFAULT_VOICE = "asteria"
 REPO_ROOT = Path(__file__).resolve().parents[3]
 
 
@@ -14,7 +16,7 @@ REPO_ROOT = Path(__file__).resolve().parents[3]
 class Settings:
     decision_profile: str = "gemini-default"
     decision_engine_url: str = "http://localhost:8088"
-    tts_provider: str = "gemini"  # gemini | mock
+    tts_provider: str = "gemini"  # gemini | cloudflare | mock
     tts_model: str = "gemini-2.5-flash-preview-tts"
     tts_voice: str = "Kore"
     public_ws_base: str = "ws://localhost:8100"
@@ -26,6 +28,8 @@ class Settings:
     tts_warm: bool = False
     decide_max_inflight: int = 10
     tts_timeout_s: float = 8.0
+    cloudflare_account_id: str = ""
+    cloudflare_api_token: str = ""
 
     @classmethod
     def from_env(cls, load_dotenv_file: bool = True) -> "Settings":
@@ -33,12 +37,17 @@ class Settings:
             load_dotenv(REPO_ROOT / ".env")
         e = os.environ
         d = cls()
+        provider = e.get("TTS_PROVIDER") or d.tts_provider
+        cf = provider == "cloudflare"
+        voice = e.get("TTS_VOICE") or ""
+        if cf and (not voice or voice == d.tts_voice):  # "Kore" is a Gemini voice name
+            voice = CLOUDFLARE_DEFAULT_VOICE
         return cls(
             decision_profile=e.get("DECISION_PROFILE") or d.decision_profile,
             decision_engine_url=e.get("DECISION_ENGINE_URL") or d.decision_engine_url,
-            tts_provider=e.get("TTS_PROVIDER") or d.tts_provider,
-            tts_model=e.get("TTS_MODEL") or d.tts_model,
-            tts_voice=e.get("TTS_VOICE") or d.tts_voice,
+            tts_provider=provider,
+            tts_model=e.get("TTS_MODEL") or (CLOUDFLARE_DEFAULT_MODEL if cf else d.tts_model),
+            tts_voice=voice or d.tts_voice,
             public_ws_base=(e.get("PUBLIC_WS_BASE") or d.public_ws_base).rstrip("/"),
             dialogue=e.get("DIALOGUE") or d.dialogue,
             port=int((e.get("PORT") or "").strip() or d.port),
@@ -48,6 +57,8 @@ class Settings:
             tts_warm=(e.get("TTS_WARM") or "").strip().lower() in ("1", "true", "yes", "on"),
             decide_max_inflight=int((e.get("DECIDE_MAX_INFLIGHT") or "").strip() or d.decide_max_inflight),
             tts_timeout_s=float((e.get("TTS_TIMEOUT_S") or "").strip() or d.tts_timeout_s),
+            cloudflare_account_id=e.get("CLOUDFLARE_ACCOUNT_ID", ""),
+            cloudflare_api_token=e.get("CLOUDFLARE_API_TOKEN", ""),
         )
 
     def __repr__(self) -> str:  # never leak the key
