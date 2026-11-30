@@ -43,6 +43,28 @@ class Deps:
     vad_session: Any = None
 
 
+class RedactMediaToken(logging.Filter):
+    """Uvicorn logs the request path; replace `/media/<token>` so tokens never reach the logs."""
+
+    _RE = re.compile(r"/media/[^\s\"'?#]+")
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        try:
+            msg = record.getMessage()
+        except Exception:
+            return True
+        if "/media/" in msg:
+            record.msg, record.args = self._RE.sub("/media/<redacted>", msg), ()
+        return True
+
+
+def install_log_redaction() -> None:
+    for name in ("uvicorn.error", "uvicorn.access", "uvicorn"):
+        lg = logging.getLogger(name)
+        if not any(isinstance(f, RedactMediaToken) for f in lg.filters):
+            lg.addFilter(RedactMediaToken())
+
+
 class WsMedia:
     """MediaPort over the engine's media websocket. Sends after the socket went away are dropped."""
 
@@ -98,7 +120,7 @@ class CallContext:
         """Called by the runner once the final turn's playback has drained (from the engine's dispatcher,
         which engine.close() would cancel, so the teardown runs in its own task)."""
         await self.media.close(1000)
-        asyncio.get_running_loop().create_task(self.finish(reason))
+        self.registry.spawn(self.finish(reason), f"finish:{self.call_sid}")
 
     async def finish(self, reason: str) -> None:
         if self.finished:
@@ -132,6 +154,27 @@ class CallRegistry:
     def __init__(self) -> None:
         self._by_sid: dict[str, CallContext] = {}
         self._by_token: dict[str, CallContext] = {}
+        self._bg: set[asyncio.Task] = set()
+
+    def spawn(self, coro, name: str = "bg") -> asyncio.Task:
+        """Fire-and-forget with a kept reference; exceptions are logged, not lost."""
+        t = asyncio.get_running_loop().create_task(coro, name=name)
+        self._bg.add(t)
+        t.add_done_callback(self._bg_done)
+        return t
+
+    def _bg_done(self, t: asyncio.Task) -> None:
+        self._bg.discard(t)
+        if not t.cancelled() and t.exception() is not None:
+            log.error("background task %s failed", t.get_name(), exc_info=t.exception())
+
+    async def shutdown(self) -> None:
+        for ctx in self.all():
+            await ctx.finish("shutdown")
+        tasks = list(self._bg)
+        for t in tasks:
+            t.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
 
     def add(self, ctx: CallContext) -> None:
         self._by_sid[ctx.call_sid] = ctx
@@ -157,6 +200,7 @@ class CallRegistry:
 
 def create_app(settings: Settings, deps: Deps | None = None) -> FastAPI:
     deps = deps or Deps()
+    install_log_redaction()
     registry = CallRegistry()
     dialogues: dict[str, Dialogue] = {}
 
@@ -181,8 +225,7 @@ def create_app(settings: Settings, deps: Deps | None = None) -> FastAPI:
         try:
             yield
         finally:
-            for ctx in registry.all():
-                await ctx.finish("shutdown")
+            await registry.shutdown()
             if http is not None:
                 await http.aclose()
 
@@ -201,7 +244,7 @@ def create_app(settings: Settings, deps: Deps | None = None) -> FastAPI:
     def register(call_sid: str, data: dict, owner: set) -> CallContext:
         old = registry.get(call_sid)
         if old is not None:
-            asyncio.get_running_loop().create_task(old.finish("replaced"))
+            registry.spawn(old.finish("replaced"), f"finish:{call_sid}")
             registry.forget(old)
         token = secrets.token_urlsafe(24)
         ctx = CallContext(call_sid, token, registry)
@@ -253,7 +296,14 @@ def create_app(settings: Settings, deps: Deps | None = None) -> FastAPI:
 
         try:
             while True:
-                text = await ws.receive_text()
+                m = await ws.receive()
+                if m["type"] == "websocket.disconnect":
+                    break
+                text = m.get("text")
+                if text is None:
+                    log.warning("app socket: binary frame ignored")
+                    continue
+                owned = {c for c in owned if not c.finished}
                 try:
                     msg = json.loads(text)
                     if not isinstance(msg, dict):
@@ -268,7 +318,11 @@ def create_app(settings: Settings, deps: Deps | None = None) -> FastAPI:
                         ctx = register(sid, data, owned)
                         await ack(msg.get("msgid"), [listen_action(ctx.token)])
                     elif typ == "verb:hook":
-                        await ack(msg.get("msgid"), [{"verb": "hangup"}])
+                        if msg.get("hook") == "voicejev":
+                            await ack(msg.get("msgid"), [{"verb": "hangup"}])
+                        else:
+                            log.info("app socket: unknown hook %r acked empty", str(msg.get("hook"))[:40])
+                            await ack(msg.get("msgid"), [])
                     elif typ == "call:status":
                         status = data.get("call_status") or data.get("callStatus")
                         ctx = registry.get(sid) if isinstance(sid, str) else None
@@ -283,6 +337,8 @@ def create_app(settings: Settings, deps: Deps | None = None) -> FastAPI:
         except (WebSocketDisconnect, RuntimeError):
             pass
         finally:
+            # call-api keeps the app socket open for the whole call, so a close means the call is gone and
+            # its calls are abandoned. Caveat: a transient app-socket reconnect would also drop the call.
             for ctx in owned:
                 await ctx.finish("app_closed")
 

@@ -160,9 +160,28 @@ def test_unknown_and_malformed_messages_ignored(tmp_path):
         assert new_session(ws)["type"] == "ack"  # socket still alive
 
 
-def test_media_drop_mid_turn_closes_log_media_closed(tmp_path):
+class BlockingDecide:
+    def __init__(self):
+        self.calls = 0
+        self.cancelled = False
+        self.completed = False
+        self.release = None
+
+    async def decide(self, pcm16k, state, questions):
+        import asyncio
+
+        self.calls += 1
+        try:
+            await asyncio.Event().wait()
+        except asyncio.CancelledError:
+            self.cancelled = True
+            raise
+        self.completed = True
+
+
+def test_engine_drop_mid_turn_closes_log_media_closed(tmp_path):
     s = Settings(tts_provider="mock", dialogue="confirm_only", calls_dir=str(tmp_path))
-    decide = FakeDecide(delay=2.0)
+    decide = BlockingDecide()
     app = create_app(s, Deps(tts=MockTts(ms_per_char=20), decide=decide))
     with TestClient(app) as c:
         with c.websocket_connect("/app") as ws:
@@ -172,14 +191,115 @@ def test_media_drop_mid_turn_closes_log_media_closed(tmp_path):
                 m.receive_bytes()
                 time.sleep(1.2)
                 pace(m, load_wav_16k(CLIPS / "confirm" / "yes-book-it.wav"))
-                pace(m, b"\x00" * 32000)  # decide now pending (2 s)
-                time.sleep(0.3)
-            time.sleep(0.2)
+                deadline = time.monotonic() + 5
+                while decide.calls < 1 and time.monotonic() < deadline:
+                    pace(m, b"\x00" * 640)
+                assert decide.calls == 1  # the decide is in flight; now the engine drops the socket
+            deadline = time.monotonic() + 3
+            while c.app.state.registry.size() and time.monotonic() < deadline:
+                time.sleep(0.02)
             assert c.app.state.registry.size() == 0
-        time.sleep(2.2)
+            time.sleep(0.2)
+    assert decide.cancelled and not decide.completed
     log = json.loads((tmp_path / f"{SID}.json").read_text())
     assert log["reason"] == "media_closed"
-    assert log["turns"] == []  # the pending decide result was never used
+    assert log["turns"] == []
+
+
+def test_two_concurrent_calls_both_book(tmp_path):
+    app, decide = make(tmp_path)
+    with TestClient(app) as c:
+        with c.websocket_connect("/app") as ws1, c.websocket_connect("/app") as ws2:
+            t1 = token_of(new_session(ws1, sid="call-A"))
+            t2 = token_of(new_session(ws2, sid="call-B"))
+            with c.websocket_connect(f"/media/{t1}") as m1, c.websocket_connect(f"/media/{t2}") as m2:
+                for m in (m1, m2):
+                    m.send_text("{}")
+                    m.receive_bytes()
+                time.sleep(1.2)
+                import threading
+
+                pcm = load_wav_16k(CLIPS / "confirm" / "yes-book-it.wav") + b"\x00" * 32000
+                th = [threading.Thread(target=pace, args=(m, pcm)) for m in (m1, m2)]
+                [t.start() for t in th]
+                [t.join() for t in th]
+                for m in (m1, m2):
+                    deadline, code = time.monotonic() + 15, None
+                    while time.monotonic() < deadline:
+                        msg = m.receive()
+                        if msg["type"] == "websocket.close":
+                            code = msg["code"]
+                            break
+                    assert code == 1000
+    for sid in ("call-A", "call-B"):
+        assert json.loads((tmp_path / f"{sid}.json").read_text())["reason"] == "booked"
+    assert decide.calls == 2
+
+
+def test_binary_frame_on_app_socket_ignored(tmp_path):
+    app, _ = make(tmp_path)
+    with TestClient(app) as c, c.websocket_connect("/app") as ws:
+        ws.send_bytes(b"\x00\x01")
+        assert new_session(ws)["type"] == "ack"
+
+
+def test_non_voicejev_hook_acks_empty(tmp_path):
+    app, _ = make(tmp_path)
+    with TestClient(app) as c, c.websocket_connect("/app") as ws:
+        ws.send_text(json.dumps({"type": "verb:hook", "msgid": "h", "call_sid": SID, "hook": "other", "data": {}}))
+        assert json.loads(ws.receive_text()) == {"type": "ack", "msgid": "h", "data": []}
+
+
+def test_redaction_filter_hides_token():
+    import logging
+
+    from voice_app.app import install_log_redaction
+
+    install_log_redaction()
+    install_log_redaction()
+    lg = logging.getLogger("uvicorn.error")
+    assert sum(type(f).__name__ == "RedactMediaToken" for f in lg.filters) == 1
+    rec = logging.LogRecord("uvicorn.error", logging.INFO, "", 0, "WebSocket %s [accepted]", ("/media/SECRETtok-en_1",), None)
+    rec2 = logging.LogRecord("uvicorn.access", logging.INFO, "", 0, '%s - "WebSocket %s" [accepted]', ("1.2.3.4:5", "/media/SECRETtok-en_1"), None)
+    for r, name in ((rec, "uvicorn.error"), (rec2, "uvicorn.access")):
+        for f in logging.getLogger(name).filters:
+            f.filter(r)
+        assert "SECRET" not in r.getMessage() and "/media/<redacted>" in r.getMessage()
+
+
+def test_app_logs_never_contain_token(tmp_path, caplog):
+    import logging
+
+    caplog.set_level(logging.DEBUG)
+    app, _ = make(tmp_path)
+    with TestClient(app) as c, c.websocket_connect("/app") as ws:
+        ack = new_session(ws)
+        tok = token_of(ack)
+        with c.websocket_connect(f"/media/{tok}") as m:
+            m.send_text("{}")
+            m.receive_bytes()
+        with c.websocket_connect(f"/media/{tok}") as m2:
+            m2.receive()
+        time.sleep(0.2)
+    assert tok not in caplog.text
+
+
+async def test_finish_failure_logged_and_shutdown_clean(caplog):
+    import asyncio
+
+    from voice_app.app import CallRegistry
+
+    reg = CallRegistry()
+
+    async def boom():
+        raise ValueError("kaboom")
+
+    reg.spawn(boom(), "finish:x")
+    await asyncio.sleep(0.05)
+    assert "background task finish:x failed" in caplog.text
+    reg.spawn(asyncio.sleep(60), "slow")
+    await reg.shutdown()
+    assert not reg._bg
 
 
 def test_unconnected_call_expires(tmp_path):
@@ -190,3 +310,4 @@ def test_unconnected_call_expires(tmp_path):
         assert c.app.state.registry.size() == 1
         time.sleep(0.6)
         assert c.app.state.registry.size() == 0
+    assert json.loads((tmp_path / f"{SID}.json").read_text())["reason"] == "media_timeout"
