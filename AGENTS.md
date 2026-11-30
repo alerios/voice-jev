@@ -37,6 +37,21 @@ uv run decide-smoke --profile mock-default --audio ../data/clips/amd/voicemail.w
 
 Live vendor calls need keys in the repo-root `.env` (copy `.env.example`). Use `mock-default` when you don't need a real vendor.
 
+## voice-app
+
+`voice-app/` is the FastAPI service the AI-Native Media Engine calls directly (jambonz app socket `/app`, media
+stream `/media/{token}`, port 8100). It runs the dialogue YAML against the Decision Engine. Same rules: no STT, no LLM.
+Run from `voice-app/`:
+
+```bash
+uv sync
+uv run pytest -q                          # no network or keys needed
+uv run uvicorn --factory voice_app.app:app --port 8100   # available once the app task lands
+```
+
+Settings come from env / repo-root `.env`: `DECISION_PROFILE`, `DECISION_ENGINE_URL`, `TTS_PROVIDER` (`gemini`|`mock`),
+`TTS_MODEL`, `TTS_VOICE`, `PUBLIC_WS_BASE`, `DIALOGUE`. Thresholds live only in the runner, never in the engine.
+
 ## How the engine is put together
 
 - **One endpoint, `POST /v1/decide`.** The contract is the System One question shape (`noul`, `choice`, `score`

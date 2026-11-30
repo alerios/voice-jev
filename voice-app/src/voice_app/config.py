@@ -1,0 +1,44 @@
+"""Settings from environment, with the repo-root .env loaded if present."""
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+REPO_ROOT = Path(__file__).resolve().parents[3]
+
+
+@dataclass(frozen=True)
+class Settings:
+    decision_profile: str = "gemini-default"
+    decision_engine_url: str = "http://localhost:8088"
+    tts_provider: str = "gemini"  # gemini | mock
+    tts_model: str = "gemini-2.5-flash-preview-tts"
+    tts_voice: str = "Kore"
+    public_ws_base: str = "ws://localhost:8100"
+    dialogue: str = "u2_inbound"
+    port: int = 8100
+    gemini_api_key: str = ""
+
+    @classmethod
+    def from_env(cls, load_dotenv_file: bool = True) -> "Settings":
+        if load_dotenv_file:
+            load_dotenv(REPO_ROOT / ".env")
+        e = os.environ
+        d = cls()
+        return cls(
+            decision_profile=e.get("DECISION_PROFILE", d.decision_profile),
+            decision_engine_url=e.get("DECISION_ENGINE_URL", d.decision_engine_url),
+            tts_provider=e.get("TTS_PROVIDER", d.tts_provider),
+            tts_model=e.get("TTS_MODEL", d.tts_model),
+            tts_voice=e.get("TTS_VOICE", d.tts_voice),
+            public_ws_base=e.get("PUBLIC_WS_BASE", d.public_ws_base).rstrip("/"),
+            dialogue=e.get("DIALOGUE", d.dialogue),
+            port=int(e.get("PORT", d.port)),
+            gemini_api_key=e.get("GEMINI_API_KEY", ""),
+        )
+
+    def __repr__(self) -> str:  # never leak the key
+        return f"Settings(profile={self.decision_profile!r}, dialogue={self.dialogue!r}, port={self.port})"
