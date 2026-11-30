@@ -29,14 +29,14 @@ class Settings:
         e = os.environ
         d = cls()
         return cls(
-            decision_profile=e.get("DECISION_PROFILE", d.decision_profile),
-            decision_engine_url=e.get("DECISION_ENGINE_URL", d.decision_engine_url),
-            tts_provider=e.get("TTS_PROVIDER", d.tts_provider),
-            tts_model=e.get("TTS_MODEL", d.tts_model),
-            tts_voice=e.get("TTS_VOICE", d.tts_voice),
-            public_ws_base=e.get("PUBLIC_WS_BASE", d.public_ws_base).rstrip("/"),
-            dialogue=e.get("DIALOGUE", d.dialogue),
-            port=int(e.get("PORT", d.port)),
+            decision_profile=e.get("DECISION_PROFILE") or d.decision_profile,
+            decision_engine_url=e.get("DECISION_ENGINE_URL") or d.decision_engine_url,
+            tts_provider=e.get("TTS_PROVIDER") or d.tts_provider,
+            tts_model=e.get("TTS_MODEL") or d.tts_model,
+            tts_voice=e.get("TTS_VOICE") or d.tts_voice,
+            public_ws_base=e.get("PUBLIC_WS_BASE") or d.public_ws_base.rstrip("/"),
+            dialogue=e.get("DIALOGUE") or d.dialogue,
+            port=int((e.get("PORT") or "").strip() or d.port),
             gemini_api_key=e.get("GEMINI_API_KEY", ""),
         )
 

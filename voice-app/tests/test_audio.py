@@ -3,7 +3,6 @@ from pathlib import Path
 import numpy as np
 
 from voice_app import audio
-from voice_app.config import Settings
 
 CLIP = Path(__file__).resolve().parents[2] / "data/clips/confirm/yes-book-it.wav"
 
@@ -32,12 +31,3 @@ def test_rms_dbfs():
     assert audio.rms_dbfs(b"\x00\x00" * 320) < -90
     full = np.full(320, 32767, dtype="<i2").tobytes()
     assert audio.rms_dbfs(full) > -1
-
-
-def test_settings_defaults(monkeypatch):
-    for k in ("DECISION_PROFILE", "DIALOGUE", "PORT"):
-        monkeypatch.delenv(k, raising=False)
-    s = Settings.from_env(load_dotenv_file=False)
-    assert s.decision_profile == "gemini-default"
-    assert s.dialogue == "u2_inbound"
-    assert s.port == 8100

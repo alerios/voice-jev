@@ -1,0 +1,42 @@
+import pytest
+
+from voice_app.config import Settings
+
+KEYS = ["DECISION_PROFILE", "DECISION_ENGINE_URL", "TTS_PROVIDER", "TTS_MODEL",
+        "TTS_VOICE", "PUBLIC_WS_BASE", "DIALOGUE", "PORT"]
+
+
+@pytest.fixture
+def clean(monkeypatch):
+    for k in KEYS:
+        monkeypatch.delenv(k, raising=False)
+    return monkeypatch
+
+
+def test_settings_defaults(clean):
+    s = Settings.from_env(load_dotenv_file=False)
+    assert s.decision_profile == "gemini-default"
+    assert s.dialogue == "u2_inbound"
+    assert s.port == 8100
+    assert s.decision_engine_url == "http://localhost:8088"
+    assert s.tts_provider == "gemini"
+    assert s.tts_model and s.tts_voice
+    assert s.public_ws_base == "ws://localhost:8100"
+
+
+def test_blank_env_values_fall_back_to_defaults(clean):
+    for k in KEYS:
+        clean.setenv(k, "")
+    s = Settings.from_env(load_dotenv_file=False)
+    d = Settings()
+    assert (s.decision_profile, s.decision_engine_url, s.tts_provider, s.tts_model,
+            s.tts_voice, s.public_ws_base, s.dialogue, s.port) == (
+        d.decision_profile, d.decision_engine_url, d.tts_provider, d.tts_model,
+        d.tts_voice, d.public_ws_base, d.dialogue, d.port)
+
+
+def test_overrides_and_trailing_slash(clean):
+    clean.setenv("PORT", "9000")
+    clean.setenv("PUBLIC_WS_BASE", "wss://x.example/")
+    s = Settings.from_env(load_dotenv_file=False)
+    assert s.port == 9000 and s.public_ws_base == "wss://x.example"
