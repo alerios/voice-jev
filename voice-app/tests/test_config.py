@@ -43,6 +43,7 @@ def test_overrides_and_trailing_slash(clean):
 
 
 def test_create_app_without_settings_reads_env(monkeypatch):
+    monkeypatch.setattr("voice_app.config.load_dotenv", lambda *a, **k: False)  # never read a developer's .env
     from voice_app.app import create_app
     monkeypatch.setenv("DIALOGUE", "confirm_only")
     monkeypatch.setenv("DECISION_PROFILE", "profile-a")
@@ -55,3 +56,10 @@ def test_create_app_without_settings_reads_env(monkeypatch):
     app2 = create_app()
     assert app2.state.settings.dialogue == "u2_inbound"
     assert app2.state.settings.decision_profile == "profile-b"
+
+
+def test_tts_timeout_default_and_override(clean):
+    assert Settings().tts_timeout_s == 8.0
+    assert Settings.from_env(load_dotenv_file=False).tts_timeout_s == 8.0
+    clean.setenv("TTS_TIMEOUT_S", "3.5")
+    assert Settings.from_env(load_dotenv_file=False).tts_timeout_s == 3.5

@@ -46,8 +46,10 @@ Run from `voice-app/`:
 
 ```bash
 uv sync
-uv run pytest -q                          # no network or keys needed
-uv run uvicorn --factory voice_app.app:app --port 8100   # available once the app task lands
+bash scripts/fetch_models.sh              # REQUIRED once: downloads models/silero_vad.onnx (gitignored)
+uv run pytest -q                          # no keys needed; FAILS if the model is missing
+                                          # (VOICE_APP_ALLOW_NO_MODEL=1 skips the 40 model tests instead)
+uv run uvicorn --factory voice_app.app:create_app --host 127.0.0.1 --port 8100 --ws-max-size 65536
 ```
 
 Settings come from env / repo-root `.env`: `DECISION_PROFILE`, `DECISION_ENGINE_URL`, `TTS_PROVIDER` (`gemini`|`mock`),

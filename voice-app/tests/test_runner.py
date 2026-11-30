@@ -370,3 +370,67 @@ async def test_abort_closes_log_and_is_idempotent(tmp_path):
     await h2.runner.on_result(TurnEnded(turnId=h2.turn.turnId, action=h2.turn.action))
     await h2.runner.abort("hangup")  # after the call ended: no-op
     assert json.loads((tmp_path / "b" / "CA1.json").read_text())["reason"] == "completed"
+
+
+async def test_start_failure_transfers_once(tmp_path):
+    h = Harness(tmp_path)
+
+    def boom(caller):
+        raise RuntimeError("secret-detail")
+
+    h.backends.current = boom
+    await h.runner.start()
+    assert len(h.turns) == 1 and h.turn.action.name == "transfer_call"
+    assert h.turn.say == ["Transferring you to an agent now."]
+    await h.runner.start()  # a second failure must not transfer again
+    assert len(h.turns) == 1
+    data = json.loads((tmp_path / "CA1.json").read_text())
+    err = [t for t in data["turns"] if t.get("outcome") == "runner_error"]
+    assert len(err) == 1 and err[0]["error"] == "start: RuntimeError" and "secret" not in json.dumps(data)
+
+
+async def test_on_result_exception_transfers_once(tmp_path, caplog):
+    h = Harness(tmp_path)
+    await h.runner.start()
+    # malformed engine answer: float(...) raises
+    bad = choice("confirm", "yes")
+    bad["wants_human"] = {"type": "noul", "noul": {"x": 1}}
+    n = len(h.turns)
+    await h.raw(source="voice", answers=bad)
+    assert len(h.turns) == n + 1 and h.turn.action.name == "transfer_call"
+    await h.raw(source="voice", answers=bad)  # stale/duplicate: still exactly one transfer
+    assert len(h.turns) == n + 1
+    data = json.loads((tmp_path / "CA1.json").read_text())
+    assert [t["error"] for t in data["turns"] if t.get("outcome") == "runner_error"] == ["on_result: TypeError"]
+    await h.runner.on_result(TurnEnded(turnId=h.turn.turnId, action=h.turn.action))
+    assert h.ended == ["transfer"]
+
+
+async def test_backend_raising_in_enter_transfers(tmp_path):
+    h = Harness(tmp_path)
+
+    def boom(pref):
+        raise RuntimeError("db")
+
+    h.backends.slots = boom
+    await h.runner.start()
+    await h.say("schedule_new")
+    await h.say("morning")  # entering slot_pick prefetches slots -> raises
+    assert h.turn.action.name == "transfer_call"
+    assert [t.get("outcome") for t in json.loads((tmp_path / "CA1.json").read_text())["turns"]].count("runner_error") == 1
+
+
+def test_slot_option_without_prefetch_rejected(tmp_path):
+    p = tmp_path / "s.yaml"
+    p.write_text("""
+start: a
+nodes:
+  a:
+    say: ["x"]
+    listen:
+      question: {id: q, type: choice, instructions: "x", options: {"yes": "y"}}
+    options: {"yes": {next: b, slot: 1}}
+  b: {say: ["Bye"], action: end_call}
+""")
+    with pytest.raises(dlg.DialogueError, match="prefetch"):
+        dlg.load(str(p))

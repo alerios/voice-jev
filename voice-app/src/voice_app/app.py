@@ -33,6 +33,8 @@ log = logging.getLogger("voice_app.app")
 MODEL = Path(__file__).resolve().parents[2] / "models" / "silero_vad.onnx"
 SUBPROTOCOL = "ws.jambonz.org"
 _DIALOGUE_NAME = re.compile(r"[A-Za-z0-9_]+")
+MAX_MEDIA_BYTES = 64 * 1024  # a 20 ms frame is 640 bytes
+MAX_APP_TEXT = 256 * 1024
 
 
 @dataclass
@@ -113,6 +115,7 @@ class CallContext:
         self.pump: asyncio.Task | None = None
         self.timer: asyncio.Task | None = None
         self.finished = False
+        self.end_reason: str | None = None
         self.started = False
         self.bad_frames = 0
         self._buf = bytearray()
@@ -131,6 +134,7 @@ class CallContext:
     async def end_call(self, reason: str) -> None:
         """Called by the runner once the final turn's playback has drained (from the engine's dispatcher,
         which engine.close() would cancel, so the teardown runs in its own task)."""
+        self.end_reason = reason  # set before closing the media socket so its finally cannot label the call
         await self.media.close(1000)
         self.registry.spawn(self.finish(reason), f"finish:{self.call_sid}")
 
@@ -138,6 +142,7 @@ class CallContext:
         if self.finished:
             return
         self.finished = True
+        reason = self.end_reason or reason
         if self.registry.metrics is not None:
             self.registry.metrics.inc("voiceapp_calls_total", reason)
         self.registry.forget(self)
@@ -250,7 +255,7 @@ def create_app(settings: Settings | None = None, deps: Deps | None = None) -> Fa
         tts = deps.tts
         if tts is None:
             if settings.tts_provider != "mock":
-                http = httpx.AsyncClient(timeout=30)
+                http = httpx.AsyncClient(timeout=settings.tts_timeout_s)
             tts = make_tts(settings, http)
         if isinstance(tts, CachedTts):
             tts.metrics = metrics
@@ -363,6 +368,10 @@ def create_app(settings: Settings | None = None, deps: Deps | None = None) -> Fa
                 if text is None:
                     log.warning("app socket: binary frame ignored")
                     continue
+                if len(text) > MAX_APP_TEXT:
+                    log.warning("app socket: oversized message, closing")
+                    await ws.close(code=1009)
+                    break
                 owned = {c for c in owned if not c.finished}
                 try:
                     msg = json.loads(text)
@@ -386,7 +395,7 @@ def create_app(settings: Settings | None = None, deps: Deps | None = None) -> Fa
                     elif typ == "call:status":
                         status = data.get("call_status") or data.get("callStatus")
                         ctx = registry.get(sid) if isinstance(sid, str) else None
-                        if status == "completed" and ctx is not None:
+                        if status == "completed" and ctx is not None and ctx in owned:
                             await ctx.finish("call_completed")
                     else:
                         log.info("app socket: ignoring message type %r", typ if isinstance(typ, str) else None)
@@ -416,11 +425,17 @@ def create_app(settings: Settings | None = None, deps: Deps | None = None) -> Fa
                 msg = await ws.receive()
                 if msg["type"] == "websocket.disconnect":
                     break
+                if len(msg.get("bytes") or b"") > MAX_MEDIA_BYTES or len(msg.get("text") or "") > MAX_MEDIA_BYTES:
+                    log.warning("media socket: oversized frame, closing call=%s", ctx.call_sid)
+                    await ws.close(code=1009)
+                    break
                 try:
                     if msg.get("bytes") is not None:
-                        if ctx.started:
+                        if ctx.started and not ctx.finished:
                             await ctx.feed_media(msg["bytes"])
                     elif msg.get("text") is not None:
+                        if ctx.finished:
+                            break
                         if not ctx.started:  # first text frame is call metadata
                             ctx.started = True
                             if ctx.timer is not None:

@@ -10,9 +10,6 @@ ROOT = Path(__file__).resolve().parents[1]
 MODEL = ROOT / "models" / "silero_vad.onnx"
 CLIPS = ROOT.parent / "data" / "clips"
 
-pytestmark = pytest.mark.skipif(
-    not MODEL.exists(), reason=f"{MODEL} missing; run `bash scripts/fetch_models.sh`"
-)
 
 
 def run(pcm: bytes, det: TurnDetector):

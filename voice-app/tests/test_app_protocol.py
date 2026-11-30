@@ -15,7 +15,6 @@ from voice_app.tts import MockTts
 ROOT = Path(__file__).resolve().parents[1]
 MODEL = ROOT / "models" / "silero_vad.onnx"
 CLIPS = ROOT.parent / "data" / "clips"
-pytestmark = pytest.mark.skipif(not MODEL.exists(), reason="silero model missing")
 
 SID = "call-abc-1"
 
@@ -365,3 +364,72 @@ def test_unconnected_call_expires(tmp_path):
         time.sleep(0.6)
         assert c.app.state.registry.size() == 0
     assert json.loads((tmp_path / f"{SID}.json").read_text())["reason"] == "media_timeout"
+
+
+def test_call_status_from_other_socket_ignored(tmp_path):
+    app, _ = make(tmp_path)
+    with TestClient(app) as c, c.websocket_connect("/app") as owner:
+        tok = token_of(new_session(owner))
+        with c.websocket_connect("/app") as other:
+            other.send_text(json.dumps({"type": "call:status", "call_sid": SID, "data": {"call_status": "completed"}}))
+            time.sleep(0.3)
+            assert c.app.state.registry.get(SID) is not None  # not ended by a foreign socket
+        with c.websocket_connect(f"/media/{tok}") as m:
+            m.send_text("{}")
+            m.receive_bytes()
+            owner.send_text(json.dumps({"type": "call:status", "call_sid": SID, "data": {"call_status": "completed"}}))
+            time.sleep(0.3)
+            assert c.app.state.registry.get(SID) is None  # the owner can
+
+
+def test_oversized_app_message_closes_1009(tmp_path):
+    app, _ = make(tmp_path)
+    with TestClient(app) as c, c.websocket_connect("/app") as ws:
+        ws.send_text("x" * (256 * 1024 + 1))
+        assert ws.receive()["code"] == 1009
+
+
+def test_oversized_media_frame_closes_1009(tmp_path):
+    app, _ = make(tmp_path)
+    with TestClient(app) as c, c.websocket_connect("/app") as ws:
+        tok = token_of(new_session(ws))
+        with c.websocket_connect(f"/media/{tok}") as m:
+            m.send_text("{}")
+            m.send_bytes(b"\x00" * (64 * 1024 + 1))
+            deadline = time.monotonic() + 5
+            code = None
+            while time.monotonic() < deadline:
+                msg = m.receive()
+                if msg["type"] == "websocket.close":
+                    code = msg["code"]
+                    break
+            assert code == 1009
+
+
+def test_end_reason_wins_over_media_closed_label(tmp_path):
+    import asyncio
+
+    from voice_app.app import CallContext, CallRegistry
+    from voice_app.metrics import Metrics
+
+    async def go():
+        m = Metrics()
+        reg = CallRegistry(m)
+        ctx = CallContext("c1", "tok", reg)
+        reg.add(ctx)
+        await ctx.end_call("booked")  # closes media (no socket) and spawns finish
+        await ctx.finish("media_closed")  # the media handler's finally getting there first
+        out = m.render()
+        out = out.decode() if isinstance(out, bytes) else out
+        assert 'voiceapp_calls_total{reason="booked"} 1' in out
+        assert 'voiceapp_calls_total{reason="media_closed"} 0' in out
+
+    asyncio.run(go())
+
+
+async def test_no_pump_created_after_finish(tmp_path):
+    from voice_app.app import CallContext, CallRegistry
+
+    ctx = CallContext("c2", "tok", CallRegistry())
+    await ctx.finish("media_closed")
+    assert ctx.finished and ctx.pump is None

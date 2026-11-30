@@ -1,6 +1,7 @@
 """Dialogue runner: drives Turns from a Dialogue, applying thresholds (the only place they live)."""
 from __future__ import annotations
 
+import asyncio
 import logging
 import re
 from collections.abc import Awaitable, Callable
@@ -43,12 +44,21 @@ class Runner:
         self._noinput = 0
         self._booked = False
         self._finished = False
+        self._failed = False
         self._slots: list[str] = []
         self._pending_ack: list[str] = []
 
     # ---- public --------------------------------------------------------------------------------
 
     async def start(self) -> None:
+        try:
+            await self._start()
+        except asyncio.CancelledError:
+            raise
+        except Exception as e:
+            self._fail("start", e)
+
+    async def _start(self) -> None:
         appt = self.backends.current(self.caller)
         self.ctx.update(date=appt.get("date", ""), provider=appt.get("provider", ""), appt_id=appt.get("id", ""))
         if self.dialogue.slot:
@@ -56,6 +66,27 @@ class Runner:
         self._enter(self.dialogue.start)
 
     async def on_result(self, result: Decision | TurnEnded) -> None:
+        try:
+            await self._on_result(result)
+        except asyncio.CancelledError:
+            raise
+        except Exception as e:
+            self._fail("on_result", e)
+
+    def _fail(self, where: str, e: Exception) -> None:
+        """Last resort: never leave the caller in silence. Logs the exception type only, transfers once."""
+        if self._finished or self._failed:
+            return
+        self._failed = True
+        log.error("runner %s failed: %s", where, type(e).__name__)
+        try:
+            self.log.turn(turnId=self._turn.turnId if self._turn else "-", node=self._node_id,
+                          outcome="runner_error", error=f"{where}: {type(e).__name__}")
+            self._transfer()
+        except Exception:
+            log.error("runner could not transfer after %s failure", where)
+
+    async def _on_result(self, result: Decision | TurnEnded) -> None:
         if self._finished or self._turn is None or result.turnId != self._turn.turnId:
             return  # stale (or duplicate: a handled turn is always replaced)
         node = self.dialogue.nodes[self._node_id]

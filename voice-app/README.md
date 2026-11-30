@@ -13,12 +13,15 @@ cd engine && uv run uvicorn --factory decision_engine.api:app --port 8088
 
 # voice-app (GEMINI_API_KEY is read from the repo-root .env, never commit it)
 cd voice-app
+bash scripts/fetch_models.sh   # required once: Silero VAD model (tests and app fail without it)
 TTS_PROVIDER=gemini DECISION_PROFILE=gemini-default DIALOGUE=confirm_only PUBLIC_WS_BASE=ws://localhost:8100 \
-  uv run uvicorn --factory voice_app.app:create_app --port 8100
+  uv run uvicorn --factory voice_app.app:create_app --host 127.0.0.1 --port 8100 --ws-max-size 65536
 ```
 
 Settings: `DECISION_PROFILE`, `DECISION_ENGINE_URL`, `TTS_PROVIDER` (gemini|mock), `TTS_VOICE`, `DIALOGUE`,
-`PUBLIC_WS_BASE`, `CALLS_DIR` (per-call JSON logs, default `calls/`, gitignored).
+`PUBLIC_WS_BASE`, `CALLS_DIR` (per-call JSON logs, default `calls/`, gitignored), `TTS_TIMEOUT_S` (TTS HTTP timeout,
+default 8). The app also closes with 1009 any media frame over 64 KiB or /app message over 256 KiB; keep
+`--ws-max-size 65536` on uvicorn so oversized frames are rejected before buffering.
 
 Load readiness:
 - `TTS_WARM=1` synthesizes every static dialogue prompt (no `{slot}` placeholder, plus the runner's fixed re-prompt,
@@ -35,6 +38,7 @@ Load readiness:
 ## Commands
 
 ```bash
+bash scripts/fetch_models.sh                    # required setup step; pytest fails loudly without the model
 uv run pytest                                   # unit and protocol tests
 uv run python scripts/fake_engine_call.py --app ws://localhost:8100/app \
   --clips ../data/clips/confirm/yes-book-it.wav [--clips ...] [--dtmf 2] [--dialogue confirm_only] [--calls-dir calls]
@@ -53,9 +57,9 @@ so it includes the VAD silence, the decision and the TTS.
 |---|---|---|---|---|---|---|---|
 | yes-book-it | 1000 | confirm=yes (p=0.994) | 943 ms | 924 ms | 3.28 s (uncached) | 4.09 s | booked |
 | angry-wants-human | 1000 | wants_human noul=0.938 (confirm=no 0.61) | 836 ms | 821 ms | 0.001 s (cached) | 4.40 s | transfer |
-| different-day | 1000 | confirm=change (p=0.761) | 805-908 ms | 777-893 ms | 0.001 s (cached) | 1.9-2.2 s | transfer (see notes) |
+| different-day | 1000 | confirm=change (p=0.761) | 805-908 ms | 777-893 ms | 0.001 s (cached) | 1.9-2.2 s | transfer (see notes; expected reason either way, but wrong path) |
 
-Acceptance 2026-11-30: yes-book-it PASS; angry-wants-human PASS; different-day FAIL (decision `change` p=0.76 is below the 0.80 threshold, so the dialogue re-asked, and the re-ask TTS call returned HTTP 400, ending in transfer instead of asking for another time); first TTS audio within 1.5 s: FAIL for uncached prompts (about 3 s, Gemini TTS is not streamed); met only for cached prompts.
+Acceptance 2026-11-30: yes-book-it PASS; angry-wants-human PASS; different-day FAIL (decision `change` p=0.76 is below the 0.80 threshold, so the dialogue re-asked instead of acting on `change`, and the re-ask TTS call returned HTTP 400, so the call ended in transfer via the failure path. In `confirm_only` a confident `change` goes to the `transfer` node anyway, so the final reason `transfer` is expected; the shortfall is the path, not the reason); first TTS audio within 1.5 s: FAIL for uncached prompts (about 3 s, Gemini TTS is not streamed); met only for cached prompts.
 
 Notes:
 - The decision engine classified the clips as intended (yes, wants_human, change), but only the first two led to the
@@ -83,8 +87,12 @@ Wiring:
 cd voice-app
 TTS_PROVIDER=gemini DECISION_PROFILE=gemini-default DIALOGUE=u2_inbound TTS_WARM=1 \
   PUBLIC_WS_BASE=ws://<host>:8100 \
-  uv run uvicorn --factory voice_app.app:create_app --host 0.0.0.0 --port 8100
+  uv run uvicorn --factory voice_app.app:create_app --host 0.0.0.0 --port 8100 --ws-max-size 65536
 ```
+
+TTS quota warning: real Gemini TTS needs a paid or quota-raised key. `TTS_WARM=1` costs one synth request per static
+prompt on every process start (10 for `u2_inbound`, more if the 400 retry fires), and the free tier allows 10 requests/day,
+so one warm-up alone uses the whole free quota. Use `TTS_PROVIDER=mock` or leave `TTS_WARM` off on a free key.
 
 Security: binding 0.0.0.0 exposes voice-app. `/app` and `/media` have no authentication beyond the single-use media
 token, so firewall or security-group port 8100 to the engine's address only. Do not expose it to the internet.
@@ -110,6 +118,6 @@ The deterministic profiles `mock-confirm-yes` and `mock-confirm-human` are for e
 
 ### Known gotchas
 
-- TTS first-audio latency is about 3 s when uncached (not streamed); use `TTS_WARM=1`.
+- TTS first-audio latency is about 3 s when uncached (not streamed); `TTS_WARM=1` fixes it but needs a paid key (see the quota warning above).
 - The 400 "Model tried to generate text" retry (`Say clearly: ` prefix) is unverified live.
-- A `confirm=change` decision at p=0.76 is below the 0.80 threshold, so the dialogue re-asks.
+- A `confirm=change` decision at p=0.76 is below the 0.80 threshold, so the dialogue re-asks (then transfers on a second miss).

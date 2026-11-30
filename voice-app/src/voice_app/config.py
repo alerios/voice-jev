@@ -25,6 +25,7 @@ class Settings:
     media_connect_timeout_s: float = 60.0
     tts_warm: bool = False
     decide_max_inflight: int = 10
+    tts_timeout_s: float = 8.0
 
     @classmethod
     def from_env(cls, load_dotenv_file: bool = True) -> "Settings":
@@ -46,6 +47,7 @@ class Settings:
             media_connect_timeout_s=float((e.get("MEDIA_CONNECT_TIMEOUT_S") or "").strip() or d.media_connect_timeout_s),
             tts_warm=(e.get("TTS_WARM") or "").strip().lower() in ("1", "true", "yes", "on"),
             decide_max_inflight=int((e.get("DECIDE_MAX_INFLIGHT") or "").strip() or d.decide_max_inflight),
+            tts_timeout_s=float((e.get("TTS_TIMEOUT_S") or "").strip() or d.tts_timeout_s),
         )
 
     def __repr__(self) -> str:  # never leak the key

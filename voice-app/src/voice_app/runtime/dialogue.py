@@ -113,6 +113,8 @@ def _validate(d: Dialogue) -> None:
                 raise DialogueError(f"{where}: option '{o}' has bad action '{spec.effect}'")
             if spec.slot is not None and spec.slot not in (1, 2, 3):
                 raise DialogueError(f"{where}: option '{o}' slot must be 1..3")
+            if spec.slot is not None and n.prefetch != "slots":
+                raise DialogueError(f"{where}: option '{o}' uses slot but the node has no 'prefetch: slots'")
         for digit, o in n.listen.dtmf.items():
             if o not in opts:
                 raise DialogueError(f"{where}: dtmf '{digit}' maps to missing option '{o}'")

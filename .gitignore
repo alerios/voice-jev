@@ -12,3 +12,4 @@ data/raw/
 data/demo/
 voice-app/models/*.onnx
 voice-app/calls/
+calls/
