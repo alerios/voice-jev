@@ -36,6 +36,7 @@ uv run decide-smoke --profile mock-default --audio ../data/clips/amd/voicemail.w
 ```
 
 Live vendor calls need keys in the repo-root `.env` (copy `.env.example`). Use `mock-default` when you don't need a real vendor.
+Deterministic outcomes for scripted/load tests: profile `mock-confirm-yes` (confirm=yes, no human) or `mock-confirm-human` (wants_human 0.95, confirm=other).
 
 ## voice-app
 

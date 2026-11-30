@@ -181,6 +181,36 @@ async def test_confirm_only_yes_books(tmp_path):
     assert h.ended == ["booked"]
 
 
+# Exact normalised /v1/decide answers (captured from the engine service) for the deterministic mock profiles.
+_LOW = 0.01666666666666668
+MOCK_CONFIRM_YES = {
+    "confirm": {"type": "choice", "choice": "yes", "confidence": 0.95,
+                "probabilities": {"yes": 0.95, "no": _LOW, "change": _LOW, "other": _LOW}},
+    "wants_human": {"type": "noul", "noul": 0.05, "confidence": 0.95},
+    "frustration": {"type": "score", "score": 0.0333, "confidence": 0.95,
+                    "probabilities": {"0": 0.95, "1": _LOW, "2": _LOW, "3": _LOW}},
+}
+MOCK_CONFIRM_HUMAN = {
+    "confirm": {"type": "choice", "choice": "other", "confidence": 0.95,
+                "probabilities": {"yes": _LOW, "no": _LOW, "change": _LOW, "other": 0.95}},
+    "wants_human": {"type": "noul", "noul": 0.95, "confidence": 0.95},
+    "frustration": {"type": "score", "score": 0.9667, "confidence": 0.95,
+                    "probabilities": {"0": _LOW, "1": _LOW, "2": _LOW, "3": 0.95}},
+}
+
+
+@pytest.mark.parametrize("answers,reason,action", [
+    (MOCK_CONFIRM_YES, "booked", "end_call"),
+    (MOCK_CONFIRM_HUMAN, "transfer", "transfer_call"),
+])
+async def test_confirm_only_with_mock_profile_answers(tmp_path, answers, reason, action):
+    h = Harness(tmp_path, "confirm_only")
+    await h.runner.start()
+    await h.runner.on_result(Decision(turnId=h.turn.turnId, source="voice", answers=answers))
+    await h.runner.on_result(TurnEnded(turnId=h.turn.turnId, action=h.turn.action))
+    assert h.turn.action.name == action and h.ended == [reason]
+
+
 def test_malformed_dialogues_rejected(tmp_path):
     base = """
 start: a
