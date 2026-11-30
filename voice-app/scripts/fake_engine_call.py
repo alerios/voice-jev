@@ -21,7 +21,9 @@ from websockets.exceptions import ConnectionClosed
 
 from voice_app.audio import FRAME_BYTES, FRAME_MS, load_wav_16k
 
-PROMPT_GAP_S = 0.6  # audio silence longer than this separates two prompts
+# Paced TTS playback delivers a frame every 20 ms, so a gap of audio silence longer than this
+# (seconds) means the next frames belong to a new prompt, not the same one.
+PROMPT_GAP_S = 0.6
 SILENCE_TAIL_MS = 1200
 QUIET_BEFORE_CLIP_S = 0.8
 
@@ -156,6 +158,8 @@ async def run(args: argparse.Namespace) -> dict:
                                    "hook": "voicejev", "data": {}}))
         try:
             print("hook ack:", await asyncio.wait_for(app.recv(), 5))
+            await app.send(json.dumps({"type": "call:status", "msgid": str(uuid.uuid4()), "call_sid": call_sid,
+                                       "data": {"call_status": "completed"}}))
         except Exception as e:  # noqa: BLE001
             print("hook ack missing:", e)
     for i, p in enumerate(result["prompts"]):

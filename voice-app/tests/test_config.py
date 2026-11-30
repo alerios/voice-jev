@@ -45,5 +45,13 @@ def test_overrides_and_trailing_slash(clean):
 def test_create_app_without_settings_reads_env(monkeypatch):
     from voice_app.app import create_app
     monkeypatch.setenv("DIALOGUE", "confirm_only")
+    monkeypatch.setenv("DECISION_PROFILE", "profile-a")
     app = create_app()  # factory mode: settings default to Settings.from_env()
-    assert app is not None
+    assert app.state.settings.dialogue == "confirm_only"
+    assert app.state.settings.decision_profile == "profile-a"
+    # lazy: env changed after import is picked up by the next call
+    monkeypatch.setenv("DIALOGUE", "u2_inbound")
+    monkeypatch.setenv("DECISION_PROFILE", "profile-b")
+    app2 = create_app()
+    assert app2.state.settings.dialogue == "u2_inbound"
+    assert app2.state.settings.decision_profile == "profile-b"

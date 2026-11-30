@@ -239,6 +239,7 @@ def create_app(settings: Settings | None = None, deps: Deps | None = None) -> Fa
 
     app = FastAPI(lifespan=lifespan)
     app.state.registry = registry
+    app.state.settings = settings
 
     @app.get("/healthz")
     async def healthz() -> dict:
