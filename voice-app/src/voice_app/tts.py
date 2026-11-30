@@ -24,7 +24,7 @@ class GeminiTts:
     def __init__(self, api_key: str, model: str, http: httpx.AsyncClient):
         self._key, self._model, self._http = api_key, model, http
 
-    async def synth(self, text: str, voice: str) -> bytes:
+    async def _post(self, text: str, voice: str) -> httpx.Response:
         body = {
             "contents": [{"parts": [{"text": text}]}],
             "generationConfig": {
@@ -32,9 +32,25 @@ class GeminiTts:
                 "speechConfig": {"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": voice}}},
             },
         }
-        r = await self._http.post(
+        return await self._http.post(
             f"{BASE}/{self._model}:generateContent", json=body, headers={"x-goog-api-key": self._key}
         )
+
+    @staticmethod
+    def _text_only_400(r: httpx.Response) -> bool:
+        """Short texts sometimes make the preview model answer with text: HTTP 400 'should only be used for TTS'."""
+        if r.status_code != 400:
+            return False
+        try:
+            msg = str(r.json()["error"]["message"])
+        except (ValueError, KeyError, TypeError):
+            return False
+        return "should only be used for tts" in msg.lower()
+
+    async def synth(self, text: str, voice: str) -> bytes:
+        r = await self._post(text, voice)
+        if self._text_only_400(r):
+            r = await self._post(f"Say clearly: {text}", voice)  # style instruction, not spoken aloud
         if r.status_code != 200:
             raise RuntimeError(f"Gemini TTS failed: HTTP {r.status_code}")
         j = r.json()

@@ -128,3 +128,39 @@ async def test_cache_failure_not_cached():
     with pytest.raises(RuntimeError):
         await c.synth("a", "v")
     assert await c.synth("a", "v") == b"ok" and inner.n == 2
+
+
+_TEXT_ONLY = {"error": {"code": 400, "message": "Model tried to generate text, but it should only be used for TTS.",
+                        "status": "INVALID_ARGUMENT"}}
+
+
+def _text(call) -> str:
+    return json.loads(call.request.content)["contents"][0]["parts"][0]["text"]
+
+
+@respx.mock
+async def test_gemini_text_only_400_retries_once_with_prefix():
+    route = respx.post(URL).mock(side_effect=[httpx.Response(400, json=_TEXT_ONLY), _resp(b"\x00\x00" * 240)])
+    async with httpx.AsyncClient() as http:
+        pcm = await GeminiTts(KEY, MODEL, http).synth("Sorry, I didn't catch that.", "Kore")
+    assert len(pcm) > 0 and route.call_count == 2
+    assert _text(route.calls[0]) == "Sorry, I didn't catch that."
+    assert _text(route.calls[1]).startswith("Say clearly: ")
+
+
+@respx.mock
+async def test_gemini_other_400_does_not_retry():
+    route = respx.post(URL).mock(return_value=httpx.Response(400, json={"error": {"message": "API key not valid"}}))
+    async with httpx.AsyncClient() as http:
+        with pytest.raises(RuntimeError, match="HTTP 400"):
+            await GeminiTts(KEY, MODEL, http).synth("hi", "Kore")
+    assert route.call_count == 1
+
+
+@respx.mock
+async def test_gemini_two_text_only_400s_raise_key_free():
+    route = respx.post(URL).mock(return_value=httpx.Response(400, json=_TEXT_ONLY))
+    async with httpx.AsyncClient() as http:
+        with pytest.raises(RuntimeError) as ei:
+            await GeminiTts(KEY, MODEL, http).synth("hi", "Kore")
+    assert route.call_count == 2 and KEY not in str(ei.value)
