@@ -1,0 +1,357 @@
+"""In-process turn engine (design section 5.3): paced TTS playback, VAD barge-in, capture, DTMF, decide."""
+from __future__ import annotations
+
+import asyncio
+import logging
+import time
+from collections import deque
+from collections.abc import Awaitable, Callable
+from typing import Any, Literal, Protocol
+
+from pydantic import BaseModel, Field
+
+from .audio import FRAME_BYTES, FRAME_MS, frames
+from .vad import SpeechContinues, SpeechEnd, SpeechStart, TurnDetector
+
+log = logging.getLogger(__name__)
+
+BYTES_PER_MS = FRAME_BYTES // FRAME_MS  # 32
+
+
+class Action(BaseModel):
+    name: str
+    arguments: dict[str, Any] = Field(default_factory=dict)
+
+
+class Listen(BaseModel):
+    mode: Literal["utterance", "window"] = "utterance"
+    windowMs: int = 3000
+    noInputTimeoutMs: int = 6000
+    maxUtteranceMs: int = 12000
+    state: str = ""
+    questions: dict = Field(default_factory=dict)
+    dtmfMap: dict[str, list[str]] = Field(default_factory=dict)
+
+
+class Turn(BaseModel):
+    turnId: str
+    say: list[str] = Field(default_factory=list)
+    bargeIn: bool = False
+    listen: Listen | None = None
+    action: Action | None = None
+
+
+class Decision(BaseModel):
+    type: Literal["decision"] = "decision"
+    turnId: str
+    source: Literal["voice", "dtmf", "noInput", "error"]
+    answers: dict = Field(default_factory=dict)
+    bargedIn: bool = False
+    timing: dict[str, int] = Field(default_factory=lambda: {"speechEndToDecisionMs": 0, "engineMs": 0})
+    usage: dict[str, float] = Field(default_factory=lambda: {"decisionEstUsd": 0.0, "ttsChars": 0})
+    error: str | None = None
+
+
+class TurnEnded(BaseModel):
+    type: Literal["turnEnded"] = "turnEnded"
+    turnId: str
+    action: Action | None = None
+
+
+class MediaPort(Protocol):
+    async def send_audio(self, frame: bytes) -> None: ...
+    async def kill_audio(self) -> None: ...
+
+
+class Pacer:
+    """Sends 20 ms frames in real time, never more than `lead_ms` of audio ahead of the wall clock."""
+
+    def __init__(self, send: Callable[[bytes], Awaitable[None]], lead_ms: int = 200):
+        self._send = send
+        self._lead = lead_ms / 1000
+        self._queue: deque[bytes] = deque()
+        self._worker: asyncio.Task[None] | None = None
+        self._play_end = 0.0  # loop time at which everything sent so far has finished playing
+        self._wake = asyncio.Event()
+
+    def play(self, pcm: bytes) -> None:
+        self._queue.extend(frames(pcm))
+        self._wake.clear()
+        if self._worker is None or self._worker.done():
+            self._worker = asyncio.get_running_loop().create_task(self._run())
+
+    async def _run(self) -> None:
+        loop = asyncio.get_running_loop()
+        step = FRAME_MS / 1000
+        while self._queue:
+            frame = self._queue.popleft()
+            now = loop.time()
+            if self._play_end < now:
+                self._play_end = now  # underrun: restart the playout clock
+            wait = self._play_end + step - self._lead - now
+            if wait > 0:
+                await asyncio.sleep(wait)
+            self._play_end += step
+            await self._send(frame)
+
+    def stop(self) -> None:
+        self._queue.clear()
+        if self._worker is not None and not self._worker.done():
+            self._worker.cancel()
+        self._play_end = 0.0
+        self._wake.set()
+
+    async def aclose(self) -> None:
+        worker = self._worker
+        self.stop()
+        if worker is not None and worker is not asyncio.current_task():
+            await asyncio.gather(worker, return_exceptions=True)
+
+    async def drained(self) -> None:
+        """Returns when everything queued has been sent and played out, or when stop() is called."""
+        loop = asyncio.get_running_loop()
+        while not self._wake.is_set():
+            w = self._worker
+            if w is not None and not w.done():
+                woke = asyncio.ensure_future(self._wake.wait())
+                try:
+                    await asyncio.wait({w, woke}, return_when=asyncio.FIRST_COMPLETED)
+                finally:
+                    woke.cancel()
+                continue
+            rem = self._play_end - loop.time()
+            if rem <= 0:
+                return
+            try:
+                await asyncio.wait_for(self._wake.wait(), rem)
+            except TimeoutError:
+                return
+
+
+class _Run:
+    """State of one active turn."""
+
+    def __init__(self, turn: Turn):
+        self.turn = turn
+        self.tasks: set[asyncio.Future] = set()
+        self.speak_task: asyncio.Task | None = None
+        self.noinput_task: asyncio.Task | None = None
+        self.decide_task: asyncio.Task | None = None
+        self.playing = bool(turn.say)
+        self.cap: bytearray | None = None  # captured caller audio, from the onset (pre-roll included)
+        self.pending = False  # capture started during playback, barge-in not yet confirmed
+        self.barged = False
+        self.finalized = False  # capture closed or DTMF decided: no more audio is used
+        self.finished = False  # a result was reported (or is being reported)
+        self.tts_chars = sum(len(s) for s in turn.say)
+
+
+class TurnEngine:
+    def __init__(
+        self,
+        media: MediaPort,
+        tts,
+        decide,
+        detector: TurnDetector,
+        voice: str,
+        on_result: Callable[[Decision | TurnEnded], Awaitable[None]],
+        *,
+        barge_in_min_ms: int = 250,
+        lead_ms: int = 200,
+    ):
+        self._media, self._tts, self._decide, self._det = media, tts, decide, detector
+        self._voice, self._on_result = voice, on_result
+        self._barge_ms = barge_in_min_ms
+        self._pacer = Pacer(media.send_audio, lead_ms)
+        self._run: _Run | None = None
+        self._closed = False
+
+    # ---- lifecycle -------------------------------------------------------------------------
+
+    async def start(self, turn: Turn) -> None:
+        """Begin a turn, replacing any active one: stops playback, cancels its decide, drops its result."""
+        if self._closed:
+            return
+        await self._retire(kill=True)
+        run = _Run(turn)
+        self._run = run
+        self._det.reset()
+        run.speak_task = self._spawn(run, self._speak(run))
+
+    async def close(self) -> None:
+        self._closed = True
+        await self._retire(kill=False)
+
+    async def _retire(self, kill: bool) -> None:
+        run, self._run = self._run, None
+        if run is None:
+            await self._pacer.aclose()
+            return
+        was_playing = run.playing
+        run.playing = False
+        run.finished = True  # nothing from this turn may be reported any more
+        me = asyncio.current_task()
+        pending = [t for t in run.tasks if t is not me and not t.done()]
+        for t in pending:
+            t.cancel()
+        self._pacer.stop()
+        if pending:
+            await asyncio.gather(*pending, return_exceptions=True)
+        await self._pacer.aclose()
+        if kill and was_playing:
+            await self._media.kill_audio()
+
+    def _spawn(self, run: _Run, coro) -> asyncio.Task:
+        t = asyncio.get_running_loop().create_task(coro)
+        run.tasks.add(t)
+        t.add_done_callback(run.tasks.discard)
+        return t
+
+    async def _emit(self, run: _Run, result: Decision | TurnEnded) -> None:
+        if self._closed or self._run is not run or run.finished:
+            return  # stale: the turn was replaced or the engine closed
+        run.finished = True
+        try:
+            await self._on_result(result)
+        except Exception:
+            log.exception("on_result failed for turn %s", run.turn.turnId)
+
+    # ---- speaking --------------------------------------------------------------------------
+
+    async def _speak(self, run: _Run) -> None:
+        turn = run.turn
+        tts_error: str | None = None
+        nxt: asyncio.Future | None = None
+        try:
+            if turn.say:
+                nxt = asyncio.ensure_future(self._tts.synth(turn.say[0], self._voice))
+            for i in range(len(turn.say)):
+                assert nxt is not None
+                pcm = await nxt
+                nxt = asyncio.ensure_future(self._tts.synth(turn.say[i + 1], self._voice)) if i + 1 < len(turn.say) else None
+                if self._run is not run:
+                    return
+                self._pacer.play(pcm)
+            await self._pacer.drained()
+        except asyncio.CancelledError:
+            raise
+        except Exception as e:  # TTS failure: do not hang the turn
+            log.warning("TTS failed for turn %s: %s", turn.turnId, e)
+            tts_error = f"tts_error:{type(e).__name__}"
+            self._pacer.stop()
+        finally:
+            if nxt is not None and not nxt.done():
+                nxt.cancel()
+        if self._run is not run or run.finished:
+            return
+        run.playing = False
+        if turn.listen is None:
+            await self._emit(run, TurnEnded(turnId=turn.turnId, action=turn.action))
+        elif tts_error is not None:
+            await self._emit(run, self._decision(run, "error", error=tts_error))
+        elif run.cap is not None:
+            run.pending = False  # the caller was already speaking when the prompt ended
+        else:
+            run.noinput_task = self._spawn(run, self._noinput(run))
+
+    async def _noinput(self, run: _Run) -> None:
+        await asyncio.sleep(run.turn.listen.noInputTimeoutMs / 1000)
+        if run.cap is None:
+            await self._emit(run, self._decision(run, "noInput"))
+
+    # ---- caller audio ----------------------------------------------------------------------
+
+    async def feed_audio(self, frame: bytes) -> None:
+        run = self._run
+        if self._closed or run is None or run.turn.listen is None or run.finished or run.finalized:
+            return
+        was_capturing = run.cap is not None
+        if was_capturing:
+            run.cap += frame
+        for ev in self._det.feed(frame):
+            if run.finalized or run.finished or self._run is not run:
+                return
+            await self._on_event(run, ev)
+        cap = run.cap
+        if cap is None or run.pending or run.finalized:
+            return
+        listen = run.turn.listen
+        limit = (listen.windowMs if listen.mode == "window" else listen.maxUtteranceMs) * BYTES_PER_MS
+        if len(cap) >= limit:
+            self._finalize(run, bytes(cap[:limit]))
+
+    async def _on_event(self, run: _Run, ev) -> None:
+        listen = run.turn.listen
+        if isinstance(ev, SpeechStart):
+            if run.cap is not None:
+                return
+            run.cap = bytearray(ev.pre_roll)  # keeps the onset
+            run.pending = run.playing
+            if run.noinput_task is not None:
+                run.noinput_task.cancel()
+        elif isinstance(ev, SpeechContinues):
+            if run.pending and run.playing and run.turn.bargeIn and ev.ms >= self._barge_ms:
+                await self._barge(run)
+        elif isinstance(ev, SpeechEnd):
+            if run.cap is None:
+                return
+            if run.pending:
+                run.cap, run.pending = None, False  # talk over a prompt that did not barge in: not an answer
+            elif listen.mode == "utterance":
+                self._finalize(run, bytes(run.cap))
+
+    async def _barge(self, run: _Run) -> None:
+        run.pending = False
+        run.barged = True
+        run.playing = False
+        if run.speak_task is not None:
+            run.speak_task.cancel()
+        self._pacer.stop()
+        await self._media.kill_audio()
+
+    def _finalize(self, run: _Run, pcm: bytes) -> None:
+        run.finalized = True
+        t_end = time.monotonic()
+        run.decide_task = self._spawn(run, self._decide_turn(run, pcm, t_end))
+
+    async def _decide_turn(self, run: _Run, pcm: bytes, t_end: float) -> None:
+        listen = run.turn.listen
+        res = await self._decide.decide(pcm, listen.state, listen.questions)
+        ms = int((time.monotonic() - t_end) * 1000)
+        if res.ok:
+            d = self._decision(run, "voice", answers=res.answers, total_ms=ms, engine_ms=res.latency_ms, usd=res.est_usd)
+        else:
+            d = self._decision(run, "error", total_ms=ms, engine_ms=res.latency_ms, error=res.error or "error")
+        await self._emit(run, d)
+
+    def _decision(self, run: _Run, source: str, *, answers: dict | None = None, total_ms: int = 0,
+                  engine_ms: int = 0, usd: float = 0.0, error: str | None = None) -> Decision:
+        return Decision(
+            turnId=run.turn.turnId, source=source, answers=answers or {}, bargedIn=run.barged,
+            timing={"speechEndToDecisionMs": total_ms, "engineMs": engine_ms},
+            usage={"decisionEstUsd": usd, "ttsChars": run.tts_chars}, error=error,
+        )
+
+    # ---- DTMF ------------------------------------------------------------------------------
+
+    async def feed_dtmf(self, digit: str) -> None:
+        run = self._run
+        if self._closed or run is None or run.turn.listen is None or run.finished:
+            return
+        entry = run.turn.listen.dtmfMap.get(digit)
+        if not entry or len(entry) < 2:
+            return
+        q, opt = entry[0], entry[1]
+        run.finalized = True
+        interrupted = run.playing
+        me = asyncio.current_task()
+        for t in list(run.tasks):
+            if t is not me:
+                t.cancel()
+        if interrupted:
+            run.playing = False
+            self._pacer.stop()
+            await self._media.kill_audio()
+        run.barged = run.barged or interrupted
+        await self._emit(run, self._decision(
+            run, "dtmf", answers={q: {"type": "choice", "choice": opt, "confidence": 1.0}}))
