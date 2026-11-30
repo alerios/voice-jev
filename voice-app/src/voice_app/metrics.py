@@ -22,6 +22,11 @@ _SPEC = {
 }
 
 
+def _fmt(v: float) -> str:
+    """Exact numbers: ints as ints (no exponent form), other floats via repr."""
+    return str(int(v)) if v == int(v) else repr(float(v))
+
+
 class Metrics:
     def __init__(self) -> None:
         self._v: dict[tuple[str, str | None], float] = {}
@@ -62,12 +67,12 @@ class Metrics:
             out += [f"# HELP {name} {help_}", f"# TYPE {name} {typ}"]
             for (n, label), v in self._v.items():
                 if n == name and lname:
-                    out.append(f'{n}{{{lname}="{label}"}} {v:g}')
+                    out.append(f'{n}{{{lname}="{label}"}} {_fmt(v)}')
                 elif n == name:
-                    out.append(f"{n} {v:g}")
+                    out.append(f"{n} {_fmt(v)}")
                 elif typ == "histogram" and n.startswith(name + "_"):
                     if n.endswith("_bucket"):
-                        out.append(f'{n}{{le="{label}"}} {v:g}')
+                        out.append(f'{n}{{le="{label}"}} {_fmt(v)}')
                     else:
-                        out.append(f"{n} {v:g}")
+                        out.append(f"{n} {_fmt(v)}")
         return "\n".join(out) + "\n"

@@ -3,9 +3,12 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import logging
 from dataclasses import dataclass, field
 
 import httpx
+
+log = logging.getLogger(__name__)
 
 
 @dataclass
@@ -25,6 +28,7 @@ class DecideClient:
         self.timeout_s = timeout_s
         self.max_inflight = max(1, max_inflight)
         self._http = http  # shared client owned by the caller; None = one short-lived client per call
+        self._waiting = 0
         self._sem: asyncio.Semaphore | None = None
         self._sem_loop: asyncio.AbstractEventLoop | None = None
 
@@ -46,12 +50,21 @@ class DecideClient:
             "questions": questions,
         }
         try:
-            async with self._semaphore():  # queueing here counts toward the turn's speechEndToDecisionMs
+            self._waiting += 1
+            if self._waiting > 2 * self.max_inflight:
+                log.warning("decide queue is deep: %d waiting (max inflight %d)", self._waiting, self.max_inflight)
+            try:
+                await self._semaphore().acquire()
+            finally:
+                self._waiting -= 1
+            try:  # queueing above counts toward the turn's speechEndToDecisionMs
                 if self._http is not None:
                     resp = await self._http.post(f"{self.base_url}/v1/decide", json=body, timeout=self.timeout_s)
                 else:
                     async with httpx.AsyncClient(timeout=self.timeout_s) as c:
                         resp = await c.post(f"{self.base_url}/v1/decide", json=body)
+            finally:
+                self._semaphore().release()
         except httpx.TimeoutException:
             return DecideResult(ok=False, error="timeout")
         except httpx.HTTPError as e:

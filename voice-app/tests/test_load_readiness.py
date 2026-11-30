@@ -87,8 +87,7 @@ def test_metrics_exposes_counters_after_a_call(tmp_path):
     assert metric(t, "voiceapp_decide_ms_count") == 1
     assert metric(t, "voiceapp_decide_ms_bucket", '{le="+Inf"}') == 1
     assert metric(t, "voiceapp_tts_requests_total") >= 2
-    assert metric(t, "voiceapp_tts_cache_hits_total") >= 0
-    assert metric(t, "voiceapp_media_frames_late_total") >= 0
+    assert "voiceapp_tts_cache_hits_total" in t and "voiceapp_media_frames_late_total" in t
     assert SID not in t and "token" not in t.lower()
 
 
@@ -184,7 +183,7 @@ def test_call_log_has_first_prompt_ms(tmp_path):
             time.sleep(0.2)
         time.sleep(0.3)
     log = json.loads((tmp_path / f"{SID}.json").read_text())
-    assert isinstance(log["first_prompt_ms"], int) and 0 <= log["first_prompt_ms"] < 2000
+    assert isinstance(log["first_prompt_ms"], int) and 0 <= log["first_prompt_ms"] < 650  # prompt is ~680 ms long
 
 
 def test_label_cardinality_is_bounded():
@@ -232,3 +231,72 @@ async def test_late_frame_counter():
     await p.drained()
     await p.aclose()
     assert len(late) >= 1
+
+
+def test_number_formatting_is_exact():
+    m = Metrics()
+    m.inc("voiceapp_tts_requests_total", n=12_345_678)
+    m.observe("voiceapp_decide_ms", 1_234_567.5)
+    t = m.render()
+    assert "voiceapp_tts_requests_total 12345678\n" in t
+    assert "voiceapp_decide_ms_sum 1234567.5\n" in t and "e+" not in t
+
+
+async def test_cache_hits_counted():
+    m = Metrics()
+    tts = CachedTts(MockTts(ms_per_char=1), m)
+    await tts.synth("hi", "Kore")
+    await tts.synth("hi", "Kore")
+    t = m.render()
+    assert metric(t, "voiceapp_tts_requests_total") == 2
+    assert metric(t, "voiceapp_tts_cache_hits_total") == 1
+
+
+async def test_on_time_pacer_leaves_late_counter_zero():
+    m = Metrics()
+
+    async def fast(f):
+        pass
+
+    p = Pacer(fast, on_late=lambda _l: m.inc("voiceapp_media_frames_late_total"))
+    p.play(b"\x00" * FRAME_BYTES * 5)
+    await p.drained()
+    await p.aclose()
+    assert metric(m.render(), "voiceapp_media_frames_late_total") == 0
+
+
+def _slow_route(delay):
+    async def h(request):
+        await asyncio.sleep(delay)
+        return httpx.Response(200, json={"answers": {}, "latencyMs": {"total": 1}, "usage": {}})
+
+    respx.post("http://e/v1/decide").mock(side_effect=h)
+
+
+@respx.mock
+async def test_semaphore_wait_counts_in_decide_time():
+    """The engine times the whole decide() call, so queueing behind a busy slot shows up in the second turn's ms."""
+    _slow_route(0.2)
+    d = DecideClient("http://e", "p", max_inflight=1)
+
+    async def timed():
+        t0 = time.monotonic()
+        await d.decide(b"\x00", "s", {})
+        return time.monotonic() - t0
+
+    first, second = await asyncio.gather(timed(), timed())
+    assert min(first, second) >= 0.19 and max(first, second) >= 0.38
+
+
+@respx.mock
+async def test_cancelled_decide_releases_slot():
+    _slow_route(5)
+    d = DecideClient("http://e", "p", max_inflight=1)
+    t = asyncio.ensure_future(d.decide(b"\x00", "s", {}))
+    await asyncio.sleep(0.05)
+    t.cancel()
+    await asyncio.gather(t, return_exceptions=True)
+    respx.reset()
+    _slow_route(0.01)
+    r = await asyncio.wait_for(d.decide(b"\x00", "s", {}), 1.0)
+    assert r.ok
