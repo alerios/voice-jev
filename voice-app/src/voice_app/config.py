@@ -34,7 +34,7 @@ class Settings:
             tts_provider=e.get("TTS_PROVIDER") or d.tts_provider,
             tts_model=e.get("TTS_MODEL") or d.tts_model,
             tts_voice=e.get("TTS_VOICE") or d.tts_voice,
-            public_ws_base=e.get("PUBLIC_WS_BASE") or d.public_ws_base.rstrip("/"),
+            public_ws_base=(e.get("PUBLIC_WS_BASE") or d.public_ws_base).rstrip("/"),
             dialogue=e.get("DIALOGUE") or d.dialogue,
             port=int((e.get("PORT") or "").strip() or d.port),
             gemini_api_key=e.get("GEMINI_API_KEY", ""),
