@@ -30,7 +30,7 @@ Load readiness:
 - Transfer webhook (optional, off unless `TRANSFER_WEBHOOK_URL` and `TRANSFER_WEBHOOK_TOKEN` are both set): on a dialogue
   transfer, POST the URL template (`{id}` is replaced by the URL-quoted value of the `TRANSFER_WEBHOOK_ID_HEADER` header,
   default `X-Anchor-Id`, read case-insensitively from `session:new` `data.sip.headers`) with `TRANSFER_WEBHOOK_BODY`
-  (default `{"outcome":"escalated","context":{"reason":"{reason}"}}`, `{reason}` JSON-escaped; the template must parse as
+  (default `{"reason":"{reason}"}`, `{reason}` JSON-escaped; the template must parse as
   JSON once substituted, checked at start-up) and `Authorization: Bearer <token>`, then keep the stream open until the call
   ends. No id header, no URL or no token: hang up, as before. A refused POST (non-202) or one that never left (connect
   error) falls back to `hangup`; an ambiguous outcome (a 5 s timeout or a read/protocol error after sending) is retried
@@ -38,7 +38,8 @@ Load readiness:
   ambiguous (or the retry gets a 409) the stream is kept open for at most `TRANSFER_WEBHOOK_UNKNOWN_MAX_WAIT_S` (default
   60 s), then falls back to hangup; an accepted transfer waits for the call end under `TRANSFER_WEBHOOK_MAX_WAIT_S`
   (default 3600 s; the call then ends as `transfer_timeout`). Trust: the id comes from `session:new` `sip.headers`, so the
-  app must sit behind an engine that only forwards that header from trusted sources. The token is never logged.
+  app must sit behind an engine that only forwards that header from trusted sources. The token is never logged; use an
+  `https://` URL (an `http://` URL to a non-loopback host logs a start-up warning: the token would travel in clear).
 - OpenAPI: `voice-app/docs/api/openapi.json` documents the HTTP routes (`/healthz`, `/metrics`); the websocket
   endpoints are not part of OpenAPI. Regeneration command in `AGENTS.md`.
 - `DECIDE_MAX_INFLIGHT` (default 10) caps concurrent decision-engine requests; the wait counts toward the turn's

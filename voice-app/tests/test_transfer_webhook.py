@@ -82,7 +82,7 @@ def test_transfer_posts_webhook_and_waits(tmp_path):
                 assert wait_for(lambda: route.called)
                 req = route.calls.last.request
                 assert req.headers["authorization"] == f"Bearer {TOKEN}"
-                assert json.loads(req.content) == {"outcome": "escalated", "context": {"reason": "completed"}}
+                assert json.loads(req.content) == {"reason": "completed"}
                 time.sleep(0.5)
                 ctx = app.state.registry.get(SID)
                 assert ctx is not None and not ctx.finished and not ctx.media.closed  # stream kept open
@@ -285,11 +285,15 @@ def test_transfer_url_quotes_id_and_body_escapes_reason(tmp_path):
     s = Settings(transfer_webhook_url=URL_TEMPLATE, transfer_webhook_token=TOKEN)
     url, body = build_transfer_request(s, {"X-Anchor-Id": "a/b?c#d é"}, 'say "hi"')
     assert url == f"{BASE}/v1/calls/a%2Fb%3Fc%23d%20%C3%A9/transfer"
-    assert json.loads(body)["context"]["reason"] == 'say "hi"'
-    assert json.loads(body)["outcome"] == "escalated"
+    assert json.loads(body) == {"reason": 'say "hi"'}
     # backslashes and control characters stay valid JSON too
     _, body = build_transfer_request(s, {"X-Anchor-Id": "x"}, 'a\\b\nc')
-    assert json.loads(body)["context"]["reason"] == 'a\\b\nc'
+    assert json.loads(body)["reason"] == 'a\\b\nc'
+    # a custom nested template
+    nested = Settings(transfer_webhook_url=URL_TEMPLATE, transfer_webhook_token=TOKEN,
+                      transfer_webhook_body='{"outcome":"handed_over","context":{"reason":"{reason}"}}')
+    _, body = build_transfer_request(nested, {"X-Anchor-Id": "x"}, 'say "hi"')
+    assert json.loads(body) == {"outcome": "handed_over", "context": {"reason": 'say "hi"'}}
 
 
 def test_build_transfer_request_disabled_cases():
@@ -353,3 +357,29 @@ def test_invalid_body_template_rejected_at_startup(tmp_path):
     with pytest.raises(ValueError):
         create_app(Settings(tts_provider="mock", calls_dir=str(tmp_path), transfer_webhook_body="not json {reason}"))
     Settings(transfer_webhook_body='{"r":"{reason}","n":1}')  # valid templates pass
+
+
+# ------------------------------------------------- cleartext webhook warning
+
+def test_cleartext_webhook_detection():
+    from voice_app.app import transfer_webhook_in_clear as clear
+    assert clear("http://hooks.example/v1/calls/{id}/transfer")
+    assert clear("http://10.0.0.5:8080/{id}")
+    assert not clear("https://hooks.example/v1/calls/{id}/transfer")
+    assert not clear("http://127.0.0.1:9000/{id}")
+    assert not clear("http://127.8.0.1/{id}")
+    assert not clear("http://[::1]:9000/{id}")
+    assert not clear("http://localhost:9000/{id}")
+    assert not clear("")
+
+
+def test_cleartext_webhook_warns_at_startup(tmp_path, caplog):
+    caplog.set_level(logging.WARNING, logger="voice_app.app")
+    create_app(Settings(tts_provider="mock", calls_dir=str(tmp_path), transfer_webhook_token=TOKEN,
+                        transfer_webhook_url="http://hooks.example/v1/calls/{id}/transfer"))
+    msgs = [r.getMessage() for r in caplog.records if "in clear" in r.getMessage()]
+    assert len(msgs) == 1 and TOKEN not in msgs[0]
+    caplog.clear()
+    create_app(Settings(tts_provider="mock", calls_dir=str(tmp_path), transfer_webhook_token=TOKEN,
+                        transfer_webhook_url="https://hooks.example/v1/calls/{id}/transfer"))
+    assert not [r for r in caplog.records if "in clear" in r.getMessage()]

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import ipaddress
 import json
 import logging
 import re
@@ -12,7 +13,7 @@ from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 
 import httpx
 from fastapi import FastAPI, Response, WebSocket
@@ -45,6 +46,24 @@ TRANSFER_RETRY_DELAY_S = 0.5
 _NOT_SENT = (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout)
 # The request may have reached the webhook (and the transfer may be running): outcome unknown.
 _AMBIGUOUS = (asyncio.TimeoutError, httpx.TimeoutException, httpx.TransportError)
+
+
+def transfer_webhook_in_clear(url: str) -> bool:
+    """True when the webhook URL is http:// to a host that is not loopback: the bearer token would cross the network
+    unencrypted."""
+    try:
+        u = urlsplit(url)
+        host = u.hostname or ""
+    except ValueError:
+        return False
+    if u.scheme.lower() != "http":
+        return False
+    if host.lower() == "localhost" or host.lower().endswith(".localhost"):
+        return False
+    try:
+        return not ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        return True
 
 
 def build_transfer_request(settings: Settings, sip_headers: dict, reason: str) -> tuple[str, bytes] | None:
@@ -342,6 +361,9 @@ def create_app(settings: Settings | None = None, deps: Deps | None = None) -> Fa
     settings = settings or Settings.from_env()  # `uvicorn --factory voice_app.app:create_app` reads the env
     deps = deps or Deps()
     install_log_redaction()
+    if settings.transfer_webhook_token and transfer_webhook_in_clear(settings.transfer_webhook_url):
+        log.warning("TRANSFER_WEBHOOK_URL is http:// to a non-loopback host: the bearer token is sent in clear; "
+                    "use https://")
     metrics = Metrics()
     registry = CallRegistry(metrics)
     dialogues: dict[str, Dialogue] = {}

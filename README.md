@@ -159,7 +159,7 @@ behaviour. The token is a secret: gitignored `.env` only, never logged.
 
 Flow: `TRANSFER_WEBHOOK_URL` is a template containing `{id}`, filled with the URL-quoted value of the
 `TRANSFER_WEBHOOK_ID_HEADER` header (default `X-Anchor-Id`) from `session:new` `sip.headers`. A transfer POSTs
-`TRANSFER_WEBHOOK_BODY` (default `{"outcome":"escalated","context":{"reason":"{reason}"}}`) with a bearer token and an
+`TRANSFER_WEBHOOK_BODY` (default `{"reason":"{reason}"}`) with a bearer token and an
 `Idempotency-Key`. On 202 it keeps the media stream open (incoming audio ignored) until the call ends; a safety cap
 bounds that wait. A non-202 answer or a connect failure falls back to `hangup`; see `voice-app/README.md` for the retry and
 unknown-outcome rules.

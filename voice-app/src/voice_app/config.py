@@ -36,7 +36,7 @@ class Settings:
     transfer_webhook_url: str = ""
     transfer_webhook_id_header: str = "X-Anchor-Id"
     transfer_webhook_token: str = ""
-    transfer_webhook_body: str = '{"outcome":"escalated","context":{"reason":"{reason}"}}'
+    transfer_webhook_body: str = '{"reason":"{reason}"}'
     transfer_webhook_max_wait_s: float = 3600.0  # safety cap on waiting for the call end after an accepted POST
     transfer_webhook_unknown_max_wait_s: float = 60.0  # shorter cap when the outcome is unknown, then hang up
 
