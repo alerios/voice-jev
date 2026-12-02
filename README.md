@@ -151,6 +151,33 @@ uv run decide-smoke --profile mock-default \
   --audio path/to/clip.wav --questions questions/amd.yaml
 ```
 
+## Transfer webhook
+
+When the dialogue ends in a transfer, voice-app can call a webhook so another system moves the call on, instead of hanging
+up. It is off unless `TRANSFER_WEBHOOK_URL` and `TRANSFER_WEBHOOK_TOKEN` are set (see `.env.example`); unset keeps the old
+behaviour. The token is a secret: gitignored `.env` only, never logged.
+
+Flow: `TRANSFER_WEBHOOK_URL` is a template containing `{id}`, filled with the URL-quoted value of the
+`TRANSFER_WEBHOOK_ID_HEADER` header (default `X-Anchor-Id`) from `session:new` `sip.headers`. A transfer POSTs
+`TRANSFER_WEBHOOK_BODY` (default `{"outcome":"escalated","context":{"reason":"{reason}"}}`) with a bearer token and an
+`Idempotency-Key`. On 202 it keeps the media stream open (incoming audio ignored) until the call ends; a safety cap
+bounds that wait. A non-202 answer or a connect failure falls back to `hangup`; see `voice-app/README.md` for the retry and
+unknown-outcome rules.
+
+```mermaid
+sequenceDiagram
+  participant C as Caller
+  participant E as Media engine
+  participant V as voice-app (call app)
+  participant W as Transfer webhook
+  C->>E: speech
+  E->>V: media stream
+  V->>W: POST TRANSFER_WEBHOOK_URL (Idempotency-Key, bearer token)
+  W-->>V: 202
+  W->>E: move the call on, end the call app's leg
+  E->>V: call:status completed
+```
+
 ## Repository layout
 
 ```

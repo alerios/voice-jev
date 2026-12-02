@@ -1,7 +1,7 @@
 # voice-app
 
-Direct app for the AI-Native Media Engine (U2 inbound dialogue). It speaks the jambonz app-socket protocol
-(`/app`), serves the `listen` media websocket (`/media/{token}`), plays TTS prompts (Gemini), detects turns with
+Direct app for the AI-Native Media Engine (U2 inbound dialogue). It is a call app: it speaks the call-app protocol (jambonz-compatible)
+on its app socket (`/app`), serves the `listen` media websocket (`/media/{token}`), plays TTS prompts (Gemini), detects turns with
 Silero VAD, sends the caller audio to the Decision Engine and runs a scripted dialogue (`src/voice_app/dialogues/`).
 No STT and no LLM in this service.
 
@@ -27,6 +27,20 @@ Load readiness:
 - `TTS_WARM=1` synthesizes every static dialogue prompt (no `{slot}` placeholder, plus the runner's fixed re-prompt,
   transfer and goodbye lines) once at start-up, in a background task (3 in flight). `/healthz` is up immediately;
   failures are logged without detail and are non-fatal. `voiceapp_tts_warm_done` is 1 when finished (or when warm-up is off).
+- Transfer webhook (optional, off unless `TRANSFER_WEBHOOK_URL` and `TRANSFER_WEBHOOK_TOKEN` are both set): on a dialogue
+  transfer, POST the URL template (`{id}` is replaced by the URL-quoted value of the `TRANSFER_WEBHOOK_ID_HEADER` header,
+  default `X-Anchor-Id`, read case-insensitively from `session:new` `data.sip.headers`) with `TRANSFER_WEBHOOK_BODY`
+  (default `{"outcome":"escalated","context":{"reason":"{reason}"}}`, `{reason}` JSON-escaped; the template must parse as
+  JSON once substituted, checked at start-up) and `Authorization: Bearer <token>`, then keep the stream open until the call
+  ends. No id header, no URL or no token: hang up, as before. A refused POST (non-202) or one that never left (connect
+  error) falls back to `hangup`; an ambiguous outcome (a 5 s timeout or a read/protocol error after sending) is retried
+  twice with the same `Idempotency-Key`, a 5xx on the retry counts as refused (hang-up fallback), and if it stays
+  ambiguous (or the retry gets a 409) the stream is kept open for at most `TRANSFER_WEBHOOK_UNKNOWN_MAX_WAIT_S` (default
+  60 s), then falls back to hangup; an accepted transfer waits for the call end under `TRANSFER_WEBHOOK_MAX_WAIT_S`
+  (default 3600 s; the call then ends as `transfer_timeout`). Trust: the id comes from `session:new` `sip.headers`, so the
+  app must sit behind an engine that only forwards that header from trusted sources. The token is never logged.
+- OpenAPI: `voice-app/docs/api/openapi.json` documents the HTTP routes (`/healthz`, `/metrics`); the websocket
+  endpoints are not part of OpenAPI. Regeneration command in `AGENTS.md`.
 - `DECIDE_MAX_INFLIGHT` (default 10) caps concurrent decision-engine requests; the wait counts toward the turn's
   `speechEndToDecisionMs`. One shared HTTP client is used.
 - `GET /metrics` (Prometheus text): `voiceapp_active_calls`, `voiceapp_calls_total{reason}`,
