@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 MODEL = Path(__file__).resolve().parents[1] / "models" / "silero_vad.onnx"
-NEEDS_MODEL = {"test_vad.py", "test_turns.py", "test_app_protocol.py"}
+NEEDS_MODEL = {"test_vad.py", "test_turns.py", "test_app_protocol.py", "test_transfer_webhook.py"}
 MESSAGE = (
     f"{MODEL} is missing. Run `bash scripts/fetch_models.sh` from voice-app/ "
     "(or set VOICE_APP_ALLOW_NO_MODEL=1 to skip the model-dependent tests)."

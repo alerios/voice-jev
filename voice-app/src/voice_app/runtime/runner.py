@@ -44,6 +44,7 @@ class Runner:
         self._noinput = 0
         self._booked = False
         self._finished = False
+        self.transfer_reason: str | None = None
         self._failed = False
         self._slots: list[str] = []
         self._pending_ack: list[str] = []
@@ -224,6 +225,7 @@ class Runner:
                 reason = "booked"
             self._finished = True
             self.log.close(reason)
+            self.transfer_reason = str(r.action.arguments.get("reason") or "transfer") if reason == "transfer" else None
             await self._end(reason)
         elif node.next:
             self._enter(node.next)

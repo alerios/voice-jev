@@ -5,7 +5,7 @@ from __future__ import annotations
 BUCKETS = (100, 250, 500, 1000, 2000)
 CALL_REASONS = (
     "booked", "transfer", "completed", "no_input", "media_timeout", "replaced",
-    "call_completed", "app_closed", "media_closed", "shutdown", "other",
+    "call_completed", "app_closed", "media_closed", "shutdown", "transfer_timeout", "other",
 )
 DECISION_SOURCES = ("voice", "dtmf", "noInput", "error", "other")
 
