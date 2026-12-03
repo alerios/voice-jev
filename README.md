@@ -193,3 +193,7 @@ infra/aws-gpu/   disposable GPU box for self-hosted models, with automatic off-s
 
 Vendor keys live only in a local `.env`, which is gitignored. Commit
 `.env.example` with empty placeholders, never real values.
+
+## License
+
+Apache License 2.0. See [LICENSE](LICENSE).
