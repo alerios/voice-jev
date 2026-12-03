@@ -29,6 +29,28 @@ class MockProvider:
         rest = 0.15 / (len(options) - 1)
         return {o: 0.85 if i == idx else rest for i, o in enumerate(options)}
 
+    @staticmethod
+    def _spike(options: list[str], idx: int, peak: float = 0.95) -> dict[str, float]:
+        rest = (1.0 - peak) / (len(options) - 1)
+        return {o: peak if i == idx else rest for i, o in enumerate(options)}
+
+    def _compact(self, qid: str, q: Question) -> dict | None:
+        """Expand fixed_choice / fixed_noul / fixed_score for this question; None means use the hash path."""
+        if q.type == "choice":
+            want = (self.params.get("fixed_choice") or {}).get(qid)
+            if want in q.options:
+                return {"type": "choice", "probabilities": self._spike(q.options, q.options.index(want))}
+        elif q.type == "noul":
+            val = (self.params.get("fixed_noul") or {}).get(qid)
+            if isinstance(val, (int, float)) and not isinstance(val, bool):
+                return {"type": "noul", "noul": float(val)}
+        elif q.type == "score":
+            want = (self.params.get("fixed_score") or {}).get(qid)
+            if want in q.options:
+                spike = self._spike(q.options, q.options.index(want))
+                return {"type": "score", "probabilities": {str(i): p for i, p in enumerate(spike.values())}}
+        return None
+
     async def decide(self, wav: bytes, seconds: float, questions: dict[str, Question], state: str | None) -> ProviderResult:
         latency = int(self.params.get("latency_ms", 5))
         if latency:
@@ -40,7 +62,10 @@ class MockProvider:
         seed = int.from_bytes(hashlib.sha256(wav).digest()[:4], "big")
         answers: dict[str, dict] = {}
         for qid, q in questions.items():
-            if q.type == "noul":
+            compact = self._compact(qid, q)
+            if compact is not None:
+                answers[qid] = compact
+            elif q.type == "noul":
                 answers[qid] = {"type": "noul", "noul": 0.1}
             elif q.type == "choice":
                 answers[qid] = {"type": "choice", "probabilities": self._peaked(q.options, seed % len(q.options))}

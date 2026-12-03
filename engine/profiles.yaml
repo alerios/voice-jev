@@ -4,6 +4,24 @@ mock-default:
   provider: mock
   params: {latency_ms: 5}
 
+mock-confirm-yes:
+  # Deterministic confirm outcome for scripted/load tests: confirm=yes (0.95), wants_human 0.05, frustration calm.
+  provider: mock
+  params:
+    latency_ms: 5
+    fixed_choice: {confirm: "yes"}
+    fixed_noul: {wants_human: 0.05}
+    fixed_score: {frustration: calm}
+
+mock-confirm-human:
+  # Deterministic "wants a human": wants_human 0.95, confirm=other (lowest), frustration angry.
+  provider: mock
+  params:
+    latency_ms: 5
+    fixed_choice: {confirm: other}
+    fixed_noul: {wants_human: 0.95}
+    fixed_score: {frustration: angry}
+
 gemini-default:
   provider: gemini_decision
   model: gemini-decision-1

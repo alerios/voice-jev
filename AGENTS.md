@@ -36,6 +36,30 @@ uv run decide-smoke --profile mock-default --audio ../data/clips/amd/voicemail.w
 ```
 
 Live vendor calls need keys in the repo-root `.env` (copy `.env.example`). Use `mock-default` when you don't need a real vendor.
+Deterministic outcomes for scripted/load tests: profile `mock-confirm-yes` (confirm=yes, no human) or `mock-confirm-human` (wants_human 0.95, confirm=other).
+
+## voice-app
+
+`voice-app/` is the FastAPI service the AI-Native Media Engine calls directly (call-app protocol (jambonz-compatible) socket `/app`, media
+stream `/media/{token}`, port 8100). It runs the dialogue YAML against the Decision Engine. Same rules: no STT, no LLM.
+Run from `voice-app/`:
+
+```bash
+uv sync
+bash scripts/fetch_models.sh              # REQUIRED once: downloads models/silero_vad.onnx (gitignored)
+uv run pytest -q                          # no keys needed; FAILS if the model is missing
+                                          # (VOICE_APP_ALLOW_NO_MODEL=1 skips the 40 model tests instead)
+uv run uvicorn --factory voice_app.app:create_app --host 127.0.0.1 --port 8100 --ws-max-size 65536
+```
+
+Regenerate `voice-app/docs/api/openapi.json` after changing routes (`tests/test_openapi.py` fails on drift):
+
+```bash
+cd voice-app && uv run python -c "import json; from voice_app.app import create_app; from voice_app.config import Settings; open('docs/api/openapi.json','w').write(json.dumps(create_app(Settings(tts_provider='mock')).openapi(), indent=2, sort_keys=True) + '\n')"
+```
+
+Settings come from env / repo-root `.env`: `DECISION_PROFILE`, `DECISION_ENGINE_URL`, `TTS_PROVIDER` (`gemini`|`cloudflare`|`mock`; cloudflare = Workers AI Deepgram Aura, needs `CLOUDFLARE_ACCOUNT_ID`/`CLOUDFLARE_API_TOKEN`),
+`TTS_MODEL`, `TTS_VOICE`, `PUBLIC_WS_BASE`, `DIALOGUE`. Thresholds live only in the runner, never in the engine.
 
 ## How the engine is put together
 

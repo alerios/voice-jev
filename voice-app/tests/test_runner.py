@@ -1,0 +1,436 @@
+"""Dialogue runner driven by fake Decision objects (no network, no audio)."""
+import json
+
+import pytest
+
+from voice_app.runtime import dialogue as dlg
+from voice_app.runtime.backends import Appointments
+from voice_app.runtime.calllog import CallLog
+from voice_app.runtime.runner import Runner
+from voice_app.turns import Decision, TurnEnded
+
+
+def choice(qid, opt, p=0.95, extra=None):
+    a = {qid: {"type": "choice", "choice": opt, "confidence": p, "probabilities": {opt: p, "other": 1 - p}}}
+    a["wants_human"] = {"type": "noul", "noul": 0.02, "confidence": 0.98}
+    a["frustration"] = {"type": "score", "score": 0.0, "confidence": 0.9}
+    if extra:
+        a.update(extra)
+    return a
+
+
+class Harness:
+    def __init__(self, tmp_path, name="u2_inbound"):
+        self.turns, self.ended = [], []
+        self.backends = Appointments()
+        self.log = CallLog(str(tmp_path), "CA1")
+        self.runner = Runner(dlg.load(name), self.backends, self.log, self.turns.append, self._end)
+
+    async def _end(self, reason):
+        self.ended.append(reason)
+
+    @property
+    def turn(self):
+        return self.turns[-1]
+
+    async def say(self, opt, p=0.95, qid=None, **kw):
+        t = self.turn
+        qid = qid or next(k for k in t.listen.questions if k not in ("wants_human", "frustration"))
+        await self.runner.on_result(Decision(turnId=t.turnId, source="voice", answers=choice(qid, opt, p, **kw)))
+
+    async def raw(self, **kw):
+        await self.runner.on_result(Decision(turnId=self.turn.turnId, **kw))
+
+
+async def test_schedule_path_books_once(tmp_path):
+    h = Harness(tmp_path)
+    await h.runner.start()
+    await h.say("schedule_new")
+    await h.say("morning")
+    await h.say("slot_2")
+    await h.say("yes")
+    assert len(h.backends.booked) == 1
+    slot, key = h.backends.booked[0]
+    assert slot == h.backends.slots("morning")[1] and key
+    await h.say("no")  # anything else? no
+    assert h.turn.action.name == "end_call"
+    await h.runner.on_result(TurnEnded(turnId=h.turn.turnId, action=h.turn.action))
+    assert h.ended == ["booked"]
+    data = json.loads((tmp_path / "CA1.json").read_text())
+    assert data["reason"] == "booked"
+    assert "booked" in [t["outcome"] for t in data["turns"]]
+
+
+async def test_duplicate_decision_books_once(tmp_path):
+    h = Harness(tmp_path)
+    await h.runner.start()
+    await h.say("schedule_new")
+    await h.say("morning")
+    await h.say("slot_1")
+    d = Decision(turnId=h.turn.turnId, source="voice", answers=choice("confirm", "yes"))
+    await h.runner.on_result(d)
+    await h.runner.on_result(d)
+    assert len(h.backends.booked) == 1
+
+
+async def test_stale_turn_ignored(tmp_path):
+    h = Harness(tmp_path)
+    await h.runner.start()
+    n = len(h.turns)
+    await h.runner.on_result(Decision(turnId="nope", source="voice", answers=choice("intent", "cancel")))
+    assert len(h.turns) == n and not h.ended
+
+
+async def test_wants_human_transfers(tmp_path):
+    h = Harness(tmp_path)
+    await h.runner.start()
+    await h.say("schedule_new", extra={"wants_human": {"type": "noul", "noul": 0.93, "confidence": 0.9}})
+    assert h.turn.say == ["Transferring you to an agent now."]
+    assert h.turn.action.name == "transfer_call"
+    await h.runner.on_result(TurnEnded(turnId=h.turn.turnId, action=h.turn.action))
+    assert h.ended == ["transfer"]
+
+
+async def test_low_confidence_reprompts_once_then_transfers(tmp_path):
+    h = Harness(tmp_path)
+    await h.runner.start()
+    first = h.turn
+    await h.say("schedule_new", p=0.5)
+    assert h.turn.turnId != first.turnId and h.turn.listen is not None
+    assert h.turn.say[-len(first.say):] == first.say
+    await h.say("schedule_new", p=0.5)
+    assert h.turn.action.name == "transfer_call"
+    await h.runner.on_result(TurnEnded(turnId=h.turn.turnId, action=h.turn.action))
+    assert h.ended == ["transfer"]
+
+
+async def test_other_choice_counts_as_low_confidence(tmp_path):
+    h = Harness(tmp_path)
+    await h.runner.start()
+    await h.say("other", p=0.99)
+    await h.say("other", p=0.99)
+    assert h.turn.action.name == "transfer_call"
+
+
+async def test_engine_error_reprompts_once_then_transfers(tmp_path):
+    h = Harness(tmp_path)
+    await h.runner.start()
+    await h.raw(source="error", error="timeout")
+    assert h.turn.listen is not None and h.turn.action is None
+    await h.raw(source="error", error="502")
+    assert h.turn.action.name == "transfer_call"
+    data = json.loads((tmp_path / "CA1.json").read_text())
+    assert data["turns"][0]["error"] == "timeout"
+
+
+async def test_no_input_reprompts_once_then_ends(tmp_path):
+    h = Harness(tmp_path)
+    await h.runner.start()
+    await h.raw(source="noInput")
+    assert h.turn.listen is not None
+    await h.raw(source="noInput")
+    assert h.turn.action.name == "end_call"
+    await h.runner.on_result(TurnEnded(turnId=h.turn.turnId, action=h.turn.action))
+    assert h.ended == ["no_input"]
+
+
+async def test_other_is_added_to_every_choice(tmp_path):
+    h = Harness(tmp_path)
+    d = h.runner.dialogue
+    await h.runner.start()
+    for node in d.nodes.values():
+        if node.listen:
+            h.runner.dialogue  # noqa
+            q = h.runner.build_questions(node)
+            qid = node.listen.question.id
+            assert q[qid]["criteria"]["other"] == "Anything else, unclear, silence or noise"
+            assert q["wants_human"]["type"] == "noul"
+            assert q["frustration"] == {"type": "score", "instructions": q["frustration"]["instructions"],
+                                        "criteria": ["calm", "mild", "high", "angry"]}
+
+
+async def test_slot_template_filled_from_backend(tmp_path):
+    h = Harness(tmp_path)
+    await h.runner.start()
+    await h.say("schedule_new")
+    await h.say("afternoon")
+    s = h.backends.slots("afternoon")
+    assert h.turn.say == [f"I have {s[0]}, {s[1]} or {s[2]}. Which works?"]
+    await h.say("slot_3")
+    assert h.turn.say == [f"So {s[2]}. Shall I book it?"]
+
+
+async def test_cancel_path_and_agent_request(tmp_path):
+    h = Harness(tmp_path)
+    await h.runner.start()
+    await h.say("cancel")
+    await h.say("yes")
+    await h.say("yes")
+    assert len(h.backends.cancelled) == 1
+    await h.say("talk_to_agent")
+    assert h.turn.action.name == "transfer_call"
+
+
+async def test_confirm_only_yes_books(tmp_path):
+    h = Harness(tmp_path, "confirm_only")
+    await h.runner.start()
+    assert h.turn.say == ["So Friday at 2pm. Shall I book it?"]
+    await h.say("yes")
+    assert h.backends.booked[0][0] == "Friday at 2pm"
+    await h.runner.on_result(TurnEnded(turnId=h.turn.turnId, action=h.turn.action))
+    assert h.ended == ["booked"]
+
+
+# Exact normalised /v1/decide answers (captured from the engine service) for the deterministic mock profiles.
+_LOW = 0.01666666666666668
+MOCK_CONFIRM_YES = {
+    "confirm": {"type": "choice", "choice": "yes", "confidence": 0.95,
+                "probabilities": {"yes": 0.95, "no": _LOW, "change": _LOW, "other": _LOW}},
+    "wants_human": {"type": "noul", "noul": 0.05, "confidence": 0.95},
+    "frustration": {"type": "score", "score": 0.0333, "confidence": 0.95,
+                    "probabilities": {"0": 0.95, "1": _LOW, "2": _LOW, "3": _LOW}},
+}
+MOCK_CONFIRM_HUMAN = {
+    "confirm": {"type": "choice", "choice": "other", "confidence": 0.95,
+                "probabilities": {"yes": _LOW, "no": _LOW, "change": _LOW, "other": 0.95}},
+    "wants_human": {"type": "noul", "noul": 0.95, "confidence": 0.95},
+    "frustration": {"type": "score", "score": 0.9667, "confidence": 0.95,
+                    "probabilities": {"0": _LOW, "1": _LOW, "2": _LOW, "3": 0.95}},
+}
+
+
+@pytest.mark.parametrize("answers,reason,action", [
+    (MOCK_CONFIRM_YES, "booked", "end_call"),
+    (MOCK_CONFIRM_HUMAN, "transfer", "transfer_call"),
+])
+async def test_confirm_only_with_mock_profile_answers(tmp_path, answers, reason, action):
+    h = Harness(tmp_path, "confirm_only")
+    await h.runner.start()
+    await h.runner.on_result(Decision(turnId=h.turn.turnId, source="voice", answers=answers))
+    await h.runner.on_result(TurnEnded(turnId=h.turn.turnId, action=h.turn.action))
+    assert h.turn.action.name == action and h.ended == [reason]
+
+
+def test_malformed_dialogues_rejected(tmp_path):
+    base = """
+start: a
+nodes:
+  a:
+    say: ["Hi"]
+    listen:
+      mode: utterance
+      question: {id: q, type: choice, instructions: "x", options: {"yes": "y"}}
+    options: {"yes": {next: %s}}
+  b: {say: ["Bye"], action: %s}
+"""
+    def load(text):
+        p = tmp_path / "d.yaml"
+        p.write_text(text)
+        return dlg.load(str(p))
+
+    load(base % ("b", "end_call"))
+    with pytest.raises(dlg.DialogueError, match="unknown next"):
+        load(base % ("zzz", "end_call"))
+    with pytest.raises(dlg.DialogueError, match="bad action"):
+        load(base % ("b", "explode"))
+    with pytest.raises(dlg.DialogueError, match="missing option"):
+        load((base % ("b", "end_call")).replace("options: {\"yes\": {next: b}}", "options: {\"no\": {next: b}}"))
+    with pytest.raises(dlg.DialogueError, match="start"):
+        load((base % ("b", "end_call")).replace("start: a", "start: q"))
+
+
+# ---- review fixes ---------------------------------------------------------------------------
+
+async def test_backend_failure_on_book_transfers(tmp_path):
+    h = Harness(tmp_path)
+
+    def boom(slot, key):
+        raise RuntimeError("db down")
+
+    h.backends.book = boom
+    await h.runner.start()
+    await h.say("schedule_new")
+    await h.say("morning")
+    await h.say("slot_1")
+    await h.say("yes")
+    assert h.turn.action.name == "transfer_call" and h.turn.say[-1] == "Transferring you to an agent now."
+    await h.runner.on_result(TurnEnded(turnId=h.turn.turnId, action=h.turn.action))
+    assert h.ended == ["transfer"]
+    data = json.loads((tmp_path / "CA1.json").read_text())
+    assert data["reason"] == "transfer"
+    assert "backend_error" in [t.get("outcome") for t in data["turns"]]
+
+
+async def test_backend_failure_on_cancel_transfers(tmp_path):
+    h = Harness(tmp_path)
+    h.backends.cancel = lambda *a: (_ for _ in ()).throw(RuntimeError("x"))
+    await h.runner.start()
+    await h.say("cancel")
+    await h.say("yes")
+    await h.say("yes")
+    assert h.turn.action.name == "transfer_call"
+
+
+OVR = """
+start: a
+nodes:
+  a:
+    say: ["Hi"]
+    onLowConfidence: %s
+    onNoInput: %s
+    onError: %s
+    listen:
+      mode: utterance
+      question: {id: q, type: choice, instructions: "x", options: {"yes": "y"}}
+    options: {"yes": {next: end1}}
+  alt: {say: ["Alt"], action: end_call, reason: alt}
+  end1: {say: ["Bye"], action: end_call}
+"""
+
+
+def _ovr(tmp_path, low="null", noin="null", err="null"):
+    p = tmp_path / "o.yaml"
+    p.write_text(OVR % (low, noin, err))
+    h = Harness(tmp_path)
+    h.runner = Runner(dlg.load(str(p)), h.backends, h.log, h.turns.append, h._end)
+    return h
+
+
+async def test_on_low_confidence_override_goes_to_node(tmp_path):
+    h = _ovr(tmp_path, low="alt")
+    await h.runner.start()
+    await h.say("yes", p=0.1, qid="q")
+    await h.say("yes", p=0.1, qid="q")
+    assert h.turn.say == ["Alt"]
+
+
+async def test_on_no_input_override_transfer(tmp_path):
+    h = _ovr(tmp_path, noin="transfer")
+    await h.runner.start()
+    await h.raw(source="noInput")
+    await h.raw(source="noInput")
+    assert h.turn.action.name == "transfer_call"
+
+
+async def test_on_error_override_end(tmp_path):
+    h = _ovr(tmp_path, err="end", low="alt")
+    await h.runner.start()
+    await h.raw(source="error")
+    await h.raw(source="error")
+    assert h.turn.action.name == "end_call" and h.turn.say == ["Goodbye."]
+
+
+def test_override_unknown_node_and_typos_rejected(tmp_path):
+    p = tmp_path / "o.yaml"
+    p.write_text(OVR % ("nowhere", "null", "null"))
+    with pytest.raises(dlg.DialogueError, match="unknown node"):
+        dlg.load(str(p))
+    p.write_text((OVR % ("null", "null", "null")).replace("onNoInput", "onNoInptu"))
+    with pytest.raises(dlg.DialogueError):
+        dlg.load(str(p))
+
+
+def test_reserved_question_id_rejected(tmp_path):
+    for qid in ("wants_human", "frustration"):
+        p = tmp_path / "r.yaml"
+        p.write_text((OVR % ("null", "null", "null")).replace("id: q,", f"id: {qid},"))
+        with pytest.raises(dlg.DialogueError, match="reserved"):
+            dlg.load(str(p))
+
+
+def test_say_only_cycle_rejected(tmp_path):
+    p = tmp_path / "c.yaml"
+    p.write_text('start: a\nnodes:\n  a: {say: ["x"], next: b}\n  b: {say: ["y"], next: a}\n')
+    with pytest.raises(dlg.DialogueError, match="cycle"):
+        dlg.load(str(p))
+
+
+def test_call_sid_sanitized(tmp_path):
+    for sid in ("../../etc/passwd", "a/b\\c", ".."):
+        lg = CallLog(str(tmp_path / "calls"), sid)
+        lg.close("x")
+        files = list((tmp_path / "calls").glob("*.json"))
+        assert all(f.parent == tmp_path / "calls" for f in files)
+        assert ".." not in lg._path.name and "/" not in lg._path.name
+    assert CallLog(str(tmp_path), "CA-1.x_y")._path.name == "CA-1.x_y.json"
+
+
+async def test_abort_closes_log_and_is_idempotent(tmp_path):
+    h = Harness(tmp_path)
+    await h.runner.start()
+    t = h.turn
+    await h.runner.abort("hangup")
+    await h.runner.abort("media_closed")
+    await h.say("schedule_new")  # ignored after abort
+    assert h.turn is t and not h.ended
+    assert json.loads((tmp_path / "CA1.json").read_text())["reason"] == "hangup"
+    h2 = Harness(tmp_path / "b", "confirm_only")
+    await h2.runner.start()
+    await h2.say("no")
+    await h2.runner.on_result(TurnEnded(turnId=h2.turn.turnId, action=h2.turn.action))
+    await h2.runner.abort("hangup")  # after the call ended: no-op
+    assert json.loads((tmp_path / "b" / "CA1.json").read_text())["reason"] == "completed"
+
+
+async def test_start_failure_transfers_once(tmp_path):
+    h = Harness(tmp_path)
+
+    def boom(caller):
+        raise RuntimeError("secret-detail")
+
+    h.backends.current = boom
+    await h.runner.start()
+    assert len(h.turns) == 1 and h.turn.action.name == "transfer_call"
+    assert h.turn.say == ["Transferring you to an agent now."]
+    await h.runner.start()  # a second failure must not transfer again
+    assert len(h.turns) == 1
+    data = json.loads((tmp_path / "CA1.json").read_text())
+    err = [t for t in data["turns"] if t.get("outcome") == "runner_error"]
+    assert len(err) == 1 and err[0]["error"] == "start: RuntimeError" and "secret" not in json.dumps(data)
+
+
+async def test_on_result_exception_transfers_once(tmp_path, caplog):
+    h = Harness(tmp_path)
+    await h.runner.start()
+    # malformed engine answer: float(...) raises
+    bad = choice("confirm", "yes")
+    bad["wants_human"] = {"type": "noul", "noul": {"x": 1}}
+    n = len(h.turns)
+    await h.raw(source="voice", answers=bad)
+    assert len(h.turns) == n + 1 and h.turn.action.name == "transfer_call"
+    await h.raw(source="voice", answers=bad)  # stale/duplicate: still exactly one transfer
+    assert len(h.turns) == n + 1
+    data = json.loads((tmp_path / "CA1.json").read_text())
+    assert [t["error"] for t in data["turns"] if t.get("outcome") == "runner_error"] == ["on_result: TypeError"]
+    await h.runner.on_result(TurnEnded(turnId=h.turn.turnId, action=h.turn.action))
+    assert h.ended == ["transfer"]
+
+
+async def test_backend_raising_in_enter_transfers(tmp_path):
+    h = Harness(tmp_path)
+
+    def boom(pref):
+        raise RuntimeError("db")
+
+    h.backends.slots = boom
+    await h.runner.start()
+    await h.say("schedule_new")
+    await h.say("morning")  # entering slot_pick prefetches slots -> raises
+    assert h.turn.action.name == "transfer_call"
+    assert [t.get("outcome") for t in json.loads((tmp_path / "CA1.json").read_text())["turns"]].count("runner_error") == 1
+
+
+def test_slot_option_without_prefetch_rejected(tmp_path):
+    p = tmp_path / "s.yaml"
+    p.write_text("""
+start: a
+nodes:
+  a:
+    say: ["x"]
+    listen:
+      question: {id: q, type: choice, instructions: "x", options: {"yes": "y"}}
+    options: {"yes": {next: b, slot: 1}}
+  b: {say: ["Bye"], action: end_call}
+""")
+    with pytest.raises(dlg.DialogueError, match="prefetch"):
+        dlg.load(str(p))

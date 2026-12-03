@@ -92,3 +92,27 @@ def test_provider_error_is_502(client, tmp_path):
     r = TestClient(create_app(path)).post("/v1/decide", json=_req(profile="gen"))
     assert r.status_code == 502
     assert r.json()["error"] == {"code": "network", "vendor": "http_generic", "retryable": True}
+
+
+def _confirm_body(profile):
+    return {"profile": profile, "audio": {"format": "pcm_s16le", "sampleRate": 8000, "data": PCM_1S},
+            "questions": {
+                "confirm": {"type": "choice", "instructions": "Answer?",
+                            "criteria": {"yes": "agrees", "no": "declines", "change": "other time", "other": "none"}},
+                "wants_human": {"type": "noul", "instructions": "Human?"},
+                "frustration": {"type": "score", "instructions": "Frustrated?",
+                                "criteria": ["calm", "mild", "high", "angry"]}}}
+
+
+@pytest.mark.parametrize("profile,choice,noul,score_peak", [
+    ("mock-confirm-yes", "yes", 0.05, "0"),
+    ("mock-confirm-human", "other", 0.95, "3"),
+])
+def test_shipped_confirm_profiles_are_deterministic(profile, choice, noul, score_peak):
+    from decision_engine.profiles import DEFAULT_PROFILES_PATH
+    c = TestClient(create_app(DEFAULT_PROFILES_PATH))
+    body = c.post("/v1/decide", json=_confirm_body(profile)).json()
+    a = body["answers"]
+    assert a["confirm"]["choice"] == choice and a["confirm"]["probabilities"][choice] == pytest.approx(0.95)
+    assert a["wants_human"]["noul"] == pytest.approx(noul)
+    assert max(a["frustration"]["probabilities"], key=a["frustration"]["probabilities"].get) == score_peak

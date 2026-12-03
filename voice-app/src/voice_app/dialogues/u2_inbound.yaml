@@ -1,0 +1,148 @@
+# U2 inbound appointment dialogue (design Appendix A). The runner adds `other`, wants_human and frustration.
+start: greeting
+nodes:
+  greeting:
+    say: ["How can I help with your appointment today?"]
+    listen:
+      mode: utterance
+      question:
+        id: intent
+        type: choice
+        instructions: "What does the caller want to do about their appointment?"
+        options:
+          schedule_new: "Wants to book a new appointment"
+          reschedule: "Wants to move an existing appointment"
+          cancel: "Wants to cancel an appointment"
+          status: "Asks about the status of an appointment"
+          talk_to_agent: "Asks for a human agent"
+      dtmf: {"1": schedule_new, "2": reschedule, "3": cancel, "4": status, "0": talk_to_agent}
+    options:
+      schedule_new: {next: day_pref}
+      reschedule: {next: identify_reschedule}
+      cancel: {next: identify_cancel}
+      status: {next: identify_status}
+      talk_to_agent: {next: transfer}
+  identify_reschedule: &identify
+    say: ["Is this about your appointment on {date} with {provider}?"]
+    listen: &identify_listen
+      mode: utterance
+      question:
+        id: identify
+        type: choice
+        instructions: "Is the caller confirming the appointment that was mentioned?"
+        options:
+          "yes": "Confirms it is that appointment"
+          "no": "Says it is not that appointment"
+          different_appointment: "Refers to a different appointment"
+    options:
+      "yes": {next: day_pref}
+      "no": {next: transfer}
+      different_appointment: {next: transfer}
+  identify_cancel:
+    say: ["Is this about your appointment on {date} with {provider}?"]
+    listen: *identify_listen
+    options:
+      "yes": {next: cancel_confirm}
+      "no": {next: transfer}
+      different_appointment: {next: transfer}
+  identify_status:
+    say: ["Is this about your appointment on {date} with {provider}?"]
+    listen: *identify_listen
+    options:
+      "yes": {next: status_line}
+      "no": {next: transfer}
+      different_appointment: {next: transfer}
+  status_line:
+    say: ["Your appointment is on {date} with {provider} and it is confirmed."]
+    next: anything_else
+  day_pref:
+    say: ["Do you prefer mornings or afternoons?"]
+    listen:
+      mode: utterance
+      question:
+        id: day_pref
+        type: choice
+        instructions: "Which part of the day does the caller prefer?"
+        options:
+          morning: "Prefers mornings"
+          afternoon: "Prefers afternoons"
+          any: "Has no preference"
+          talk_to_agent: "Asks for a human agent"
+      dtmf: {"1": morning, "2": afternoon, "3": any}
+    options:
+      morning: {next: slot_pick}
+      afternoon: {next: slot_pick}
+      any: {next: slot_pick}
+      talk_to_agent: {next: transfer}
+  slot_pick:
+    prefetch: slots
+    say: ["I have {slot1}, {slot2} or {slot3}. Which works?"]
+    listen:
+      mode: utterance
+      question:
+        id: slot
+        type: choice
+        instructions: "Which of the offered slots does the caller choose?"
+        options:
+          slot_1: "Picks the first offered slot: {slot1}"
+          slot_2: "Picks the second offered slot: {slot2}"
+          slot_3: "Picks the third offered slot: {slot3}"
+          none_work: "None of the offered slots work"
+          repeat: "Asks to hear the options again"
+      dtmf: {"1": slot_1, "2": slot_2, "3": slot_3}
+    options:
+      slot_1: {next: confirm, slot: 1}
+      slot_2: {next: confirm, slot: 2}
+      slot_3: {next: confirm, slot: 3}
+      none_work: {next: day_pref}
+      repeat: {next: slot_pick}
+  confirm:
+    say: ["So {slot}. Shall I book it?"]
+    listen:
+      mode: utterance
+      question:
+        id: confirm
+        type: choice
+        instructions: "How did the caller answer the booking question?"
+        options:
+          "yes": "Agrees to book the offered slot"
+          "no": "Declines the offered slot"
+          change: "Wants a different time or day"
+      dtmf: {"1": "yes", "2": "no"}
+    options:
+      "yes": {next: anything_else, effect: book, ack: "Done, you are booked for {slot}."}
+      "no": {next: anything_else}
+      change: {next: day_pref}
+  cancel_confirm:
+    say: ["Cancel your appointment on {date}. Are you sure?"]
+    listen:
+      mode: utterance
+      question:
+        id: cancel_confirm
+        type: choice
+        instructions: "Does the caller confirm cancelling the appointment?"
+        options:
+          "yes": "Confirms the cancellation"
+          "no": "Does not want to cancel"
+      dtmf: {"1": "yes", "2": "no"}
+    options:
+      "yes": {next: anything_else, effect: cancel, ack: "Your appointment is cancelled."}
+      "no": {next: anything_else}
+  anything_else:
+    say: ["Anything else I can help with?"]
+    listen:
+      mode: utterance
+      question:
+        id: anything_else
+        type: choice
+        instructions: "Does the caller need anything else?"
+        options:
+          "no": "Needs nothing else"
+          yes_other: "Wants help with something else"
+          talk_to_agent: "Asks for a human agent"
+    options:
+      "no": {next: goodbye}
+      yes_other: {next: greeting}
+      talk_to_agent: {next: transfer}
+  goodbye: {say: ["Thank you for calling. Goodbye."], action: end_call}
+  transfer: {say: ["Transferring you to an agent now."], action: transfer_call}

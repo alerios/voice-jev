@@ -10,3 +10,6 @@ bench/results/
 data/raw/
 .superpowers/
 data/demo/
+voice-app/models/*.onnx
+voice-app/calls/
+calls/
