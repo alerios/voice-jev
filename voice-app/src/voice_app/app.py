@@ -30,6 +30,7 @@ from .runtime.runner import Runner, static_prompts
 from .tts import CachedTts, make_tts, warm
 from .turns import Turn, TurnEngine
 from .vad import SileroVad, TurnDetector
+from .vad_batch import VadBatcher
 
 log = logging.getLogger("voice_app.app")
 
@@ -88,6 +89,7 @@ class Deps:
     tts: Any = None
     decide: Any = None
     vad_session: Any = None
+    vad_batcher: Any = None  # None = build one on the shared session
 
 
 class RedactMediaToken(logging.Filter):
@@ -155,6 +157,7 @@ class CallContext:
         self.log: CallLog | None = None
         self.runner: Runner | None = None
         self.engine: TurnEngine | None = None
+        self.vad_slot = None  # this call's VadSlot; released once in finish()
         self.turns: asyncio.Queue[Turn] = asyncio.Queue()
         self.pump: asyncio.Task | None = None
         self.timer: asyncio.Task | None = None
@@ -290,6 +293,8 @@ class CallContext:
             await self.runner.abort(reason)  # no-op if the runner already closed the log itself
         elif self.log is not None:
             self.log.close(reason)
+        if self.vad_slot is not None:
+            self.vad_slot.release()
         await self.media.close(1000)
 
     async def feed_media(self, data: bytes) -> None:
@@ -416,7 +421,10 @@ def create_app(settings: Settings | None = None, deps: Deps | None = None) -> Fa
         else:
             metrics.set("voiceapp_tts_warm_done", 1)
         session = deps.vad_session or SileroVad.load_session(MODEL)  # ONE shared ONNX session
+        batcher = deps.vad_batcher or VadBatcher(session, metrics=metrics)
+        await batcher.start()
         app.state.tts, app.state.decide, app.state.vad_session = tts, decide, session
+        app.state.vad_batcher = batcher
         try:
             yield
         finally:
@@ -424,6 +432,7 @@ def create_app(settings: Settings | None = None, deps: Deps | None = None) -> Fa
                 warm_task.cancel()
                 await asyncio.gather(warm_task, return_exceptions=True)
             await registry.shutdown()
+            await batcher.aclose()
             for h in (http, decide_http):
                 if h is not None:
                     await h.aclose()
@@ -469,7 +478,8 @@ def create_app(settings: Settings | None = None, deps: Deps | None = None) -> Fa
             dlg = get_dialogue(settings.dialogue_outbound if outbound else settings.dialogue)
         engine_call_id = data.get("call_id") if isinstance(data.get("call_id"), str) else ""
         ctx.log = CallLog(settings.calls_dir, call_sid, engine_call_id)
-        detector = TurnDetector(SileroVad(session=app.state.vad_session))
+        ctx.vad_slot = app.state.vad_batcher.slot()
+        detector = TurnDetector(ctx.vad_slot)
         ctx.engine = TurnEngine(
             ctx.media, app.state.tts, app.state.decide, detector, settings.tts_voice,
             on_result=lambda r: ctx.runner.on_result(r), metrics=metrics,

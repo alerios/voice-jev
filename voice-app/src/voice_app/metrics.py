@@ -18,6 +18,9 @@ _SPEC = {
     "voiceapp_tts_requests_total": ("counter", "TTS synth requests", None, ()),
     "voiceapp_tts_cache_hits_total": ("counter", "TTS requests served from the cache", None, ()),
     "voiceapp_media_frames_late_total": ("counter", "Outbound frames sent more than 40 ms late", None, ()),
+    "voiceapp_vad_batches_total": ("counter", "Batched Silero ONNX runs", None, ()),
+    "voiceapp_vad_chunks_total": ("counter", "32 ms chunks scored by the batched VAD", None, ()),
+    "voiceapp_vad_errors_total": ("counter", "Batched VAD ONNX runs that failed (chunks scored 0.0)", None, ()),
     "voiceapp_tts_warm_done": ("gauge", "1 once TTS warm-up finished (or is disabled)", None, ()),
 }
 

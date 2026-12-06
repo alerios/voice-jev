@@ -335,13 +335,13 @@ class TurnEngine:
         if self._closed or run is None or run.turn.listen is None or run.finished or run.finalized:
             return
         if run.turn.listen.mode == "silence":
-            self._det.feed(frame)
+            await self._det.afeed(frame)
             self._check_silence(run)
             return
         was_capturing = run.cap is not None
         if was_capturing:
             run.cap += frame
-        for ev in self._det.feed(frame):
+        for ev in await self._det.afeed(frame):
             if run.finalized or run.finished or self._run is not run:
                 return
             await self._on_event(run, ev)
