@@ -59,7 +59,7 @@ cd voice-app && uv run python -c "import json; from voice_app.app import create_
 ```
 
 Settings come from env / repo-root `.env`: `DECISION_PROFILE`, `DECISION_ENGINE_URL`, `TTS_PROVIDER` (`gemini`|`cloudflare`|`mock`; cloudflare = Workers AI Deepgram Aura, needs `CLOUDFLARE_ACCOUNT_ID`/`CLOUDFLARE_API_TOKEN`),
-`TTS_MODEL`, `TTS_VOICE`, `PUBLIC_WS_BASE`, `DIALOGUE`. Thresholds live only in the runner, never in the engine.
+`TTS_MODEL`, `TTS_VOICE`, `PUBLIC_WS_BASE`, `DIALOGUE`, `DIALOGUE_OUTBOUND` (dialogue for `direction: "outbound"` sessions, default `outbound_amd`). Thresholds live only in the runner, never in the engine.
 
 ## How the engine is put together
 

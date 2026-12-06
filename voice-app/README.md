@@ -19,6 +19,7 @@ TTS_PROVIDER=gemini DECISION_PROFILE=gemini-default DIALOGUE=confirm_only PUBLIC
 ```
 
 Settings: `DECISION_PROFILE`, `DECISION_ENGINE_URL`, `TTS_PROVIDER` (gemini|cloudflare|mock), `TTS_VOICE`, `DIALOGUE`,
+`DIALOGUE_OUTBOUND` (dialogue for calls whose session:new has `direction: "outbound"`, default `outbound_amd`),
 `PUBLIC_WS_BASE`, `CALLS_DIR` (per-call JSON logs, default `calls/`, gitignored), `TTS_TIMEOUT_S` (TTS HTTP timeout,
 default 8). The app also closes with 1009 any media frame over 64 KiB or /app message over 256 KiB; keep
 `--ws-max-size 65536` on uvicorn so oversized frames are rejected before buffering.
@@ -48,7 +49,24 @@ Load readiness:
   `voiceapp_decisions_total{source}`, `voiceapp_decide_ms` histogram (le 100/250/500/1000/2000/+Inf),
   `voiceapp_tts_requests_total`, `voiceapp_tts_cache_hits_total`, `voiceapp_media_frames_late_total` (frames sent
   more than 40 ms late), `voiceapp_tts_warm_done`. Labels are enums only (unknown values become `other`).
-- The call log has `first_prompt_ms` (media socket connect to the first audio frame sent).
+- The call log has `first_prompt_ms` (media socket connect to the first audio frame sent) and `engineCallId` (the
+  engine's `session:new` `data.call_id`, empty if absent).
+
+## Dialogue YAML
+
+Dialogues live in `src/voice_app/dialogues/` (`u2_inbound`, `confirm_only`, `outbound_amd`). Listen keys per node:
+
+- `mode`: `utterance` (default), `window` (`windowMs`) or `silence`.
+- `extras` (default `true`): `false` sends only the node's own question (no `wants_human` / `frustration`) and never
+  transfers on `wants_human`.
+- `reprompt` (default `true`): `false` skips the single re-prompt, so low confidence / no input go straight to
+  `onLowConfidence` / `onNoInput` (both required then). Not allowed on silence nodes.
+- `noInputMs` (default 6000), `maxUtteranceMs` (default 12000), `endSilenceMs` (trailing silence that ends an utterance;
+  default is the detector's 600 ms): per-node timing overrides, each > 0. Not allowed on silence nodes.
+- `mode: silence` with `silenceMs` (default 1200) and `maxWaitMs` (default 20000, >= `silenceMs`): wait until the far end
+  has been quiet for `silenceMs` (or `maxWaitMs` passed), with no decide request, then go to `next`. The node needs
+  `next` and cannot have a question, options, dtmf, thresholds, fallbacks or the utterance timing keys. `silenceMs` and
+  `maxWaitMs` are rejected on other modes.
 
 ## Commands
 

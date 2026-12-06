@@ -78,7 +78,8 @@ class TurnDetector:
     ):
         self.vad = vad
         self.start_ms = start_ms
-        self.end_silence_ms = end_silence_ms
+        self.default_end_silence_ms = end_silence_ms
+        self.end_silence_ms = end_silence_ms  # per-turn override: the engine sets it on turn start
         self.threshold = threshold
         self._pre_roll_bytes = pre_roll_ms * SAMPLE_RATE // 1000 * 2
         self.reset()
@@ -88,10 +89,16 @@ class TurnDetector:
         self._buf = np.empty(0, dtype=np.int16)
         self._ring = bytearray(self._pre_roll_bytes)  # zero-padded so pre_roll is always full length
         self._t = 0.0  # ms of audio consumed by the VAD
+        self.last_voiced_ms: float | None = None  # audio time at the end of the last voiced chunk
         self._in_speech = False
         self._voiced_run = 0.0
         self._silence_run = 0.0
         self._speech_ms = 0.0
+
+    @property
+    def t_ms(self) -> float:
+        """Audio time (ms) consumed by the VAD since the last reset."""
+        return self._t
 
     def feed(self, frame: bytes) -> list[VadEvent]:
         events: list[VadEvent] = []
@@ -102,6 +109,8 @@ class TurnDetector:
             chunk, self._buf = self._buf[:CHUNK], self._buf[CHUNK:]
             self._t += CHUNK_MS
             voiced = self.vad.prob(chunk.astype(np.float32) / 32768.0) >= self.threshold
+            if voiced:
+                self.last_voiced_ms = self._t
             events += self._step(voiced)
         return events
 

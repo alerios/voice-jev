@@ -22,6 +22,7 @@ class Settings:
     tts_voice: str = "Kore"
     public_ws_base: str = "ws://localhost:8100"
     dialogue: str = "u2_inbound"
+    dialogue_outbound: str = "outbound_amd"  # used when session:new data.direction == "outbound"
     port: int = 8100
     gemini_api_key: str = ""
     calls_dir: str = "calls/"
@@ -65,6 +66,7 @@ class Settings:
             tts_voice=voice or d.tts_voice,
             public_ws_base=(e.get("PUBLIC_WS_BASE") or d.public_ws_base).rstrip("/"),
             dialogue=e.get("DIALOGUE") or d.dialogue,
+            dialogue_outbound=e.get("DIALOGUE_OUTBOUND") or d.dialogue_outbound,
             port=int((e.get("PORT") or "").strip() or d.port),
             gemini_api_key=e.get("GEMINI_API_KEY", ""),
             calls_dir=e.get("CALLS_DIR") or d.calls_dir,

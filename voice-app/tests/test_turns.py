@@ -423,3 +423,96 @@ async def test_on_result_exception_does_not_kill_dispatcher():
         assert got == ["a", "b"]
     finally:
         await h.engine.close()
+
+
+# ---- silence listen mode (audio time, no decide request) ------------------------------------
+
+def silence_turn(**kw) -> Turn:
+    return Turn(turnId="s1", say=[], bargeIn=False, listen=Listen(mode="silence", state="S", **kw))
+
+
+async def feed_fast(h, pcm: bytes, stop_on_result: bool = True) -> int | None:
+    """Feed 20 ms frames without pacing; returns the index of the frame after which a result appeared."""
+    for i, f in enumerate(frames(pcm)):
+        await h.engine.feed_audio(f)
+        for _ in range(3):
+            await asyncio.sleep(0)
+        if stop_on_result and h.results:
+            return i
+    return None
+
+
+async def test_silence_mode_waits_through_short_pauses(h):
+    pcm = load_wav_16k(CLIPS / "amd" / "voicemail.wav")
+    ref = TurnDetector(SileroVad(MODEL))
+    for f in frames(pcm):
+        ref.feed(f)
+    last_voiced = ref.last_voiced_ms
+    assert last_voiced is not None and last_voiced > 3000
+    await h.engine.start(silence_turn(silenceMs=1200, maxWaitMs=60000))
+    await asyncio.sleep(0.05)
+    i = await feed_fast(h, pcm + silence(2500))
+    assert i is not None
+    emitted_ms = (i + 1) * FRAME_MS
+    assert emitted_ms >= last_voiced + 1200 - 40  # never before the trailing silence is long enough
+    assert emitted_ms <= last_voiced + 1200 + 80
+    assert len(h.results) == 1
+    r = h.results[0][1]
+    assert isinstance(r, Decision) and r.source == "silence"
+    assert h.decide.calls == []  # no decide request in silence mode
+
+
+async def test_silence_mode_cap(h):
+    pcm = speech() * 6  # continuous speech, well over 2 s
+    await h.engine.start(silence_turn(silenceMs=1200, maxWaitMs=2000))
+    await asyncio.sleep(0.05)
+    i = await feed_fast(h, pcm)
+    assert i is not None
+    assert 2000 - 40 <= (i + 1) * FRAME_MS <= 2000 + 80
+    assert h.results[0][1].source == "silence"
+    assert h.decide.calls == []
+
+
+async def test_silence_counted_from_turn_start_when_nobody_speaks(h):
+    await h.engine.start(silence_turn(silenceMs=1200, maxWaitMs=60000))
+    await asyncio.sleep(0.05)
+    i = await feed_fast(h, silence(3000))
+    assert i is not None
+    assert 1200 - 40 <= (i + 1) * FRAME_MS <= 1200 + 80
+    assert h.results[0][1].source == "silence"
+
+
+async def test_silence_wall_clock_backstop_without_frames(h):
+    await h.engine.start(silence_turn(silenceMs=100, maxWaitMs=300))
+    await asyncio.wait_for(h.got.wait(), 3)
+    await asyncio.sleep(0.8)
+    assert [r.source for _, r in h.results] == ["silence"]
+
+
+# ---- per-turn endSilenceMs -------------------------------------------------------------------
+
+async def _person_decisions(h, **kw):
+    pcm = load_wav_16k(CLIPS / "amd" / "person.wav")
+    await h.engine.start(utterance_turn([], **kw))
+    await asyncio.sleep(0.05)
+    for f in frames(pcm + silence(2500)):
+        await h.engine.feed_audio(f)
+        for _ in range(3):
+            await asyncio.sleep(0)
+        if h.decide.calls:
+            break
+    await asyncio.sleep(0.05)
+    return len(pcm), h.decide.calls
+
+
+async def test_end_silence_ms_keeps_one_utterance_across_a_long_gap(h):
+    n, calls = await _person_decisions(h, endSilenceMs=1500)
+    assert len(calls) == 1
+    clip = calls[0][1]
+    assert len(clip) >= n * 0.9  # both phrases are in the captured clip
+
+
+async def test_default_end_silence_splits_at_the_gap(h):
+    n, calls = await _person_decisions(h)
+    assert len(calls) == 1
+    assert len(calls[0][1]) < n * 0.8  # finalized at the gap: only the first phrase

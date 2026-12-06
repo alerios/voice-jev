@@ -23,11 +23,13 @@ class FakeDecide:
     def __init__(self, delay: float = 0.0):
         self.calls = 0
         self.delay = delay
+        self.requests = []
 
     async def decide(self, pcm16k, state, questions):
         import asyncio
 
         self.calls += 1
+        self.requests.append(dict(questions))
         if self.delay:
             await asyncio.sleep(self.delay)
         qid = next(k for k, v in questions.items() if v["type"] == "choice")
@@ -42,7 +44,8 @@ class FakeDecide:
 
 
 def make(tmp_path, **kw):
-    s = Settings(tts_provider="mock", dialogue="confirm_only", calls_dir=str(tmp_path), **kw)
+    kw.setdefault("dialogue", "confirm_only")
+    s = Settings(tts_provider="mock", calls_dir=str(tmp_path), **kw)
     decide = FakeDecide()
     app = create_app(s, Deps(tts=MockTts(ms_per_char=20), decide=decide))
     return app, decide
@@ -433,3 +436,30 @@ async def test_no_pump_created_after_finish(tmp_path):
     ctx = CallContext("c2", "tok", CallRegistry())
     await ctx.finish("media_closed")
     assert ctx.finished and ctx.pump is None
+
+
+def test_outbound_session_uses_outbound_dialogue(tmp_path):
+    app, decide = make(tmp_path, dialogue="confirm_only", dialogue_outbound="outbound_amd")
+    with TestClient(app) as c, c.websocket_connect("/app", subprotocols=["ws.jambonz.org"]) as ws:
+        tok = token_of(new_session(ws, direction="outbound"))
+        with c.websocket_connect(f"/media/{tok}") as m:
+            m.send_text(json.dumps({"callSid": SID, "sampleRate": 16000}))
+            time.sleep(0.5)  # no prompt audio: the first node has nothing to say
+            pace(m, load_wav_16k(CLIPS / "confirm" / "yes-book-it.wav"))
+            pace(m, b"\x00" * 64000)  # who has endSilenceMs 1500
+            deadline = time.monotonic() + 10
+            while time.monotonic() < deadline and not decide.requests:
+                msg = m.receive()
+                assert not msg.get("bytes") or not any(msg["bytes"]), "unexpected prompt audio"
+                if msg["type"] == "websocket.close":
+                    break
+    assert decide.requests and "who" in decide.requests[0] and "confirm" not in decide.requests[0]
+
+
+def test_engine_call_id_in_call_log(tmp_path):
+    app, _ = make(tmp_path)
+    with TestClient(app) as c, c.websocket_connect("/app") as ws:
+        new_session(ws, call_id="abc")
+        new_session(ws, sid="CA-no-id")
+    assert json.loads((tmp_path / f"{SID}.json").read_text())["engineCallId"] == "abc"
+    assert json.loads((tmp_path / "CA-no-id.json").read_text())["engineCallId"] == ""

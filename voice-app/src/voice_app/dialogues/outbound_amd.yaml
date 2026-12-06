@@ -1,0 +1,86 @@
+# Outbound dialogue with answering-machine detection: person -> booking, machine -> voicemail, screener -> one retry.
+start: who
+slot: "Friday at 2pm"
+nodes:
+  who:
+    say: []
+    listen:
+      mode: utterance
+      extras: false
+      reprompt: false
+      noInputMs: 8000
+      endSilenceMs: 1500
+      maxUtteranceMs: 12000
+      question:
+        id: who
+        type: choice
+        instructions: "Who or what answered this outbound phone call?"
+        options:
+          person: "A live human answering and speaking naturally"
+          machine: "A voicemail greeting or answering machine, possibly ending in a beep"
+          screener: "An automated assistant asking the caller to state their name or reason for calling"
+    threshold: 0.6
+    options:
+      person: {next: opener}
+      machine: {next: greeting_end}
+      screener: {next: screener_say}
+    onLowConfidence: unknown_end
+    onNoInput: unknown_end
+  opener:
+    say: ["Hi, this is the clinic calling about your appointment. So {slot}. Shall I book it?"]
+    listen:
+      mode: utterance
+      question:
+        id: confirm
+        type: choice
+        instructions: "How did the caller answer the booking question?"
+        options:
+          "yes": "Agrees to book the offered slot"
+          "no": "Declines the offered slot"
+          change: "Wants a different time or day"
+    options:
+      "yes": {next: booked, effect: book, ack: "Done, you are booked for {slot}."}
+      "no": {next: goodbye}
+      change: {next: transfer}
+    # A machine misclassified as a person must never reach an agent: unclear answers end the call.
+    onLowConfidence: goodbye
+    onError: goodbye
+  greeting_end:
+    listen: {mode: silence, silenceMs: 1200, maxWaitMs: 20000}
+    next: voicemail
+  voicemail:
+    say: ["Hi, this is the clinic calling about your appointment on {slot}. Please call us back to confirm. Thank you."]
+    action: end_call
+    reason: voicemail_left
+  screener_say:
+    say: ["This is the clinic, calling about your appointment."]
+    next: who2
+  who2:
+    say: []
+    listen:
+      mode: utterance
+      extras: false
+      reprompt: false
+      noInputMs: 8000
+      endSilenceMs: 1500
+      maxUtteranceMs: 12000
+      question:
+        id: who2
+        type: choice
+        instructions: "Who or what answered this outbound phone call?"
+        options:
+          person: "A live human answering and speaking naturally"
+          machine: "A voicemail greeting or answering machine, possibly ending in a beep"
+          screener: "An automated assistant asking the caller to state their name or reason for calling"
+    threshold: 0.6
+    options:
+      person: {next: opener}
+      machine: {next: screened_end}
+      screener: {next: screened_end}
+    onLowConfidence: screened_end
+    onNoInput: screened_end
+  screened_end: {say: ["Thank you, goodbye."], action: end_call, reason: screened}
+  unknown_end: {say: [], action: end_call, reason: unknown_answer}
+  booked: {say: ["Thank you, goodbye."], action: end_call, reason: booked}
+  goodbye: {say: ["Okay, goodbye."], action: end_call}
+  transfer: {say: ["Transferring you to an agent now."], action: transfer_call}

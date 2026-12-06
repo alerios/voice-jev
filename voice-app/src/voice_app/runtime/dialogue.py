@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Literal
 
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
@@ -29,10 +30,17 @@ class Question(BaseModel):
 class ListenSpec(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    mode: str = "utterance"
+    mode: Literal["utterance", "window", "silence"] = "utterance"
     windowMs: int = 3000
-    question: Question
+    question: Question | None = None  # required unless mode is "silence"
     dtmf: dict[str, str] = Field(default_factory=dict)
+    extras: bool = True  # False: no wants_human / frustration questions and no wants_human transfer
+    reprompt: bool = True  # False: low confidence / no input go straight to onLowConfidence / onNoInput
+    noInputMs: int | None = None  # overrides Listen.noInputTimeoutMs
+    maxUtteranceMs: int | None = None
+    endSilenceMs: int | None = None  # trailing silence that ends an utterance (None = 600 ms detector default)
+    silenceMs: int = 1200  # silence mode only
+    maxWaitMs: int = 20000  # silence mode only
 
 
 class Option(BaseModel):
@@ -92,6 +100,36 @@ def _validate(d: Dialogue) -> None:
             continue
         if n.action is not None:
             raise DialogueError(f"{where}: a listening node cannot have an action")
+        ls = n.listen
+        for fld in ("noInputMs", "maxUtteranceMs", "endSilenceMs"):
+            v = getattr(ls, fld)
+            if v is not None and v <= 0:
+                raise DialogueError(f"{where}: {fld} must be > 0")
+        if n.listen.mode == "silence":
+            unused = [f for f, v in (
+                ("dtmf", ls.dtmf), ("onLowConfidence", n.onLowConfidence), ("onNoInput", n.onNoInput),
+                ("onError", n.onError), ("threshold", n.threshold), ("noInputMs", ls.noInputMs),
+                ("maxUtteranceMs", ls.maxUtteranceMs), ("endSilenceMs", ls.endSilenceMs)) if v]
+            if "reprompt" in ls.model_fields_set:
+                unused.append("reprompt")
+            if unused:
+                raise DialogueError(f"{where}: a silence-mode node cannot use {', '.join(unused)}")
+            if ls.silenceMs <= 0 or ls.maxWaitMs < ls.silenceMs:
+                raise DialogueError(f"{where}: needs silenceMs > 0 and maxWaitMs >= silenceMs")
+            if n.listen.question is not None:
+                raise DialogueError(f"{where}: a silence-mode node cannot have a question")
+            if n.options:
+                raise DialogueError(f"{where}: a silence-mode node cannot have options")
+            if n.next is None:
+                raise DialogueError(f"{where}: a silence-mode node needs a next node")
+            continue
+        silence_only = sorted({"silenceMs", "maxWaitMs"} & ls.model_fields_set)
+        if silence_only:
+            raise DialogueError(f"{where}: {', '.join(silence_only)} only apply to mode: silence")
+        if not ls.reprompt and (n.onLowConfidence is None or n.onNoInput is None):
+            raise DialogueError(f"{where}: reprompt false needs both onLowConfidence and onNoInput")
+        if n.listen.question is None:
+            raise DialogueError(f"{where}: a listening node needs a question")
         if n.listen.question.id in RESERVED_QUESTION_IDS:
             raise DialogueError(f"{where}: question id '{n.listen.question.id}' is reserved")
         opts = n.listen.question.options
