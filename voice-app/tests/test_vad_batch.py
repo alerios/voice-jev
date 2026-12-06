@@ -7,7 +7,7 @@ import pytest
 from voice_app.audio import frames, load_wav_16k, to_int16
 from voice_app.metrics import Metrics
 from voice_app.vad import CHUNK, SileroVad, TurnDetector
-from voice_app.vad_batch import VadBatcher
+from voice_app.vad_batch import SlotReleased, VadBatcher
 
 ROOT = Path(__file__).resolve().parents[1]
 MODEL = ROOT / "models" / "silero_vad.onnx"
@@ -94,11 +94,55 @@ async def test_release_with_pending_chunk(mb):
     t2 = asyncio.ensure_future(other.aprob(chunk))
     await asyncio.sleep(0)
     s.release()
-    with pytest.raises(asyncio.CancelledError):
+    with pytest.raises(SlotReleased):  # not CancelledError: the awaiting task itself was not cancelled
         await t
     await t2  # the tick ran without raising and still served the other slot
     other.release()
     assert b.live_slots == 0
+
+
+async def test_afeed_returns_empty_when_slot_released_mid_chunk(mb):
+    b, _ = mb
+    slot = b.slot()
+    det = TurnDetector(slot)
+    pcm = load_wav_16k(CLIPS_DIR / CLIPS[0])
+    fs = list(frames(pcm))
+    for f in fs[:25]:
+        await det.afeed(f)
+    t = asyncio.ensure_future(det.afeed(fs[25]))  # completes a chunk
+    await asyncio.sleep(0)
+    slot.release()
+    assert await t == []
+    assert b.live_slots == 0
+
+
+async def test_realtime_cadence_lag_is_bounded(session):
+    tick = 32.0
+    b = VadBatcher(session, tick_ms=tick)
+    await b.start()
+    try:
+        cs = chunks_of(CLIPS[1], 94)
+        slots = [b.slot() for _ in range(8)]  # a busy process: 8 calls at once
+        loop = asyncio.get_running_loop()
+        lags: list[float] = []
+
+        async def drive(s):
+            t0 = loop.time()
+            for i, c in enumerate(cs):
+                delay = t0 + i * tick / 1000 - loop.time()
+                if delay > 0:
+                    await asyncio.sleep(delay)
+                sub = loop.time()
+                await s.aprob(c)
+                lags.append((loop.time() - sub) * 1000)
+
+        await asyncio.gather(*(drive(s) for s in slots))
+        assert max(lags) <= 2 * tick
+        n = len(cs)
+        first, last = lags[: 8 * 10], lags[-8 * 10 :]
+        assert sum(last) / len(last) <= sum(first) / len(first) + tick / 2  # no drift
+    finally:
+        await b.aclose()
 
 
 async def test_onnx_error_yields_zero_and_counts():

@@ -336,6 +336,8 @@ class TurnEngine:
             return
         if run.turn.listen.mode == "silence":
             await self._det.afeed(frame)
+            if self._run is not run or run.finished or run.finalized:
+                return  # a reset, result or barge-in may have intervened while awaiting
             self._check_silence(run)
             return
         was_capturing = run.cap is not None

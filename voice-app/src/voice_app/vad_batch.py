@@ -17,6 +17,10 @@ log = logging.getLogger("voice_app.vad")
 _INIT_CAP = 64
 
 
+class SlotReleased(Exception):
+    """The slot was released (call ending) while its chunk was pending."""
+
+
 class _Req:
     __slots__ = ("slot", "chunk", "fut", "gen")
 
@@ -120,7 +124,7 @@ class VadBatcher:
         s.released = True
         s.generation += 1
         if s.pending is not None and not s.pending.fut.done():
-            s.pending.fut.cancel()
+            s.pending.fut.set_exception(SlotReleased())
         s.pending = None
         self._free.append(s.row)
         self._live -= 1
@@ -149,29 +153,39 @@ class VadBatcher:
     # ---- tick loop -------------------------------------------------------------------------
 
     async def _run(self) -> None:
+        """Fixed-period ticks on a monotonic schedule (no drift); a full batch fires at once. The schedule is
+        re-anchored only after an idle gap, and an overrunning run skips to the next future deadline."""
         loop = asyncio.get_running_loop()
+        deadline: float | None = None
         while True:
-            await self._wake.wait()
+            if not self._pending:
+                self._wake.clear()
+                deadline = None
+                await self._wake.wait()
+            now = loop.time()
+            if deadline is None:
+                deadline = now + self._tick_s
             if len(self._pending) < self._max_batch:
                 try:
-                    await asyncio.wait_for(self._full.wait(), self._tick_s)
+                    await asyncio.wait_for(self._full.wait(), max(0.0, deadline - now))
                 except asyncio.TimeoutError:
                     pass
             self._full.clear()
             batch = self._pending[: self._max_batch]
             del self._pending[: self._max_batch]
-            if not self._pending:
-                self._wake.clear()
             batch = [r for r in batch if not r.fut.done() and not r.slot.released]
-            if not batch:
-                continue
-            try:
-                await self._process(loop, batch)
-            except asyncio.CancelledError:
-                raise
-            except Exception:  # never let the tick task die
-                log.exception("VAD batch failed")
-                self._fail(batch)
+            if batch:
+                try:
+                    await self._process(loop, batch)
+                except asyncio.CancelledError:
+                    raise
+                except Exception:  # never let the tick task die
+                    log.exception("VAD batch failed")
+                    self._fail(batch)
+            deadline += self._tick_s
+            now = loop.time()
+            if deadline <= now:
+                deadline += self._tick_s * (int((now - deadline) / self._tick_s) + 1)
 
     def _fail(self, batch: list[_Req]) -> None:
         if self._metrics is not None:

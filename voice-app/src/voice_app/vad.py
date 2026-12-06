@@ -137,11 +137,16 @@ class TurnDetector:
         return events
 
     async def afeed(self, frame: bytes) -> list[VadEvent]:
+        from .vad_batch import SlotReleased  # vad_batch imports this module
+
         events: list[VadEvent] = []
         epoch = self._epoch
         self._ingest(frame)
         while (chunk := self._next_chunk()) is not None:
-            p = await self.vad.aprob(chunk)
+            try:
+                p = await self.vad.aprob(chunk)
+            except SlotReleased:
+                return []  # the call is ending
             if epoch != self._epoch:
                 return events  # reset while the chunk was in flight: the result belongs to the old turn
             events += self._after(p)
