@@ -467,7 +467,8 @@ def create_app(settings: Settings | None = None, deps: Deps | None = None) -> Fa
         if dlg is None:
             outbound = data.get("direction") == "outbound"
             dlg = get_dialogue(settings.dialogue_outbound if outbound else settings.dialogue)
-        ctx.log = CallLog(settings.calls_dir, call_sid)
+        engine_call_id = data.get("call_id") if isinstance(data.get("call_id"), str) else ""
+        ctx.log = CallLog(settings.calls_dir, call_sid, engine_call_id)
         detector = TurnDetector(SileroVad(session=app.state.vad_session))
         ctx.engine = TurnEngine(
             ctx.media, app.state.tts, app.state.decide, detector, settings.tts_voice,

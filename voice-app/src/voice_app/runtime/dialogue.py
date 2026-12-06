@@ -101,21 +101,21 @@ def _validate(d: Dialogue) -> None:
         if n.action is not None:
             raise DialogueError(f"{where}: a listening node cannot have an action")
         ls = n.listen
-        if ls.silenceMs <= 0 or ls.maxWaitMs < ls.silenceMs:
-            raise DialogueError(f"{where}: needs silenceMs > 0 and maxWaitMs >= silenceMs")
         for fld in ("noInputMs", "maxUtteranceMs", "endSilenceMs"):
             v = getattr(ls, fld)
             if v is not None and v <= 0:
                 raise DialogueError(f"{where}: {fld} must be > 0")
-        if not ls.reprompt and (n.onLowConfidence is None or n.onNoInput is None):
-            raise DialogueError(f"{where}: reprompt false needs both onLowConfidence and onNoInput")
         if n.listen.mode == "silence":
             unused = [f for f, v in (
                 ("dtmf", ls.dtmf), ("onLowConfidence", n.onLowConfidence), ("onNoInput", n.onNoInput),
                 ("onError", n.onError), ("threshold", n.threshold), ("noInputMs", ls.noInputMs),
                 ("maxUtteranceMs", ls.maxUtteranceMs), ("endSilenceMs", ls.endSilenceMs)) if v]
+            if "reprompt" in ls.model_fields_set:
+                unused.append("reprompt")
             if unused:
                 raise DialogueError(f"{where}: a silence-mode node cannot use {', '.join(unused)}")
+            if ls.silenceMs <= 0 or ls.maxWaitMs < ls.silenceMs:
+                raise DialogueError(f"{where}: needs silenceMs > 0 and maxWaitMs >= silenceMs")
             if n.listen.question is not None:
                 raise DialogueError(f"{where}: a silence-mode node cannot have a question")
             if n.options:
@@ -123,6 +123,11 @@ def _validate(d: Dialogue) -> None:
             if n.next is None:
                 raise DialogueError(f"{where}: a silence-mode node needs a next node")
             continue
+        silence_only = sorted({"silenceMs", "maxWaitMs"} & ls.model_fields_set)
+        if silence_only:
+            raise DialogueError(f"{where}: {', '.join(silence_only)} only apply to mode: silence")
+        if not ls.reprompt and (n.onLowConfidence is None or n.onNoInput is None):
+            raise DialogueError(f"{where}: reprompt false needs both onLowConfidence and onNoInput")
         if n.listen.question is None:
             raise DialogueError(f"{where}: a listening node needs a question")
         if n.listen.question.id in RESERVED_QUESTION_IDS:

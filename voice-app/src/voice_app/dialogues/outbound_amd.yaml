@@ -42,6 +42,9 @@ nodes:
       "yes": {next: booked, effect: book, ack: "Done, you are booked for {slot}."}
       "no": {next: goodbye}
       change: {next: transfer}
+    # A machine misclassified as a person must never reach an agent: unclear answers end the call.
+    onLowConfidence: goodbye
+    onError: goodbye
   greeting_end:
     listen: {mode: silence, silenceMs: 1200, maxWaitMs: 20000}
     next: voicemail

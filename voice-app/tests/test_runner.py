@@ -690,3 +690,73 @@ def test_outbound_amd_who_nodes_wait_for_long_pauses():
         assert d.nodes[nid].listen.endSilenceMs == 1500
     assert all(n.listen.endSilenceMs is None for k, n in d.nodes.items()
                if n.listen and k not in ("who", "who2"))
+
+
+async def test_amd_decide_error_on_who_ends_unknown(tmp_path):
+    h = await _amd(tmp_path)
+    await h.raw(source="error", error="timeout")
+    t = h.turn
+    assert t.action.name == "end_call" and t.listen is None
+    assert not _says(t).strip()
+    await h.runner.on_result(TurnEnded(turnId=t.turnId, action=t.action))
+    assert h.ended == ["unknown_answer"]
+
+
+async def test_amd_opener_low_confidence_twice_says_goodbye_not_transfer(tmp_path):
+    h = await _amd(tmp_path)
+    await h.say("person", 0.9)
+    assert "Shall I book it?" in _says(h.turn)
+    await h.say("yes", 0.3)
+    assert h.turn.listen is not None  # one re-prompt
+    await h.say("yes", 0.3)
+    assert h.turn.action.name == "end_call"
+    assert "Okay, goodbye." in _says(h.turn)
+    await h.runner.on_result(TurnEnded(turnId=h.turn.turnId, action=h.turn.action))
+    assert h.ended == ["completed"]
+
+
+async def test_amd_opener_decide_error_twice_says_goodbye_not_transfer(tmp_path):
+    h = await _amd(tmp_path)
+    await h.say("person", 0.9)
+    await h.raw(source="error", error="timeout")
+    await h.raw(source="error", error="502")
+    assert h.turn.action.name == "end_call" and "Okay, goodbye." in _says(h.turn)
+
+
+async def test_amd_opener_keeps_wants_human_question(tmp_path):
+    h = await _amd(tmp_path)
+    await h.say("person", 0.9)
+    assert "wants_human" in h.turn.listen.questions
+
+
+def test_silence_only_fields_and_reprompt_messages(tmp_path):
+    def load(text):
+        p = tmp_path / "f.yaml"
+        p.write_text(text)
+        return dlg.load(str(p))
+
+    utt = """
+start: a
+nodes:
+  a:
+    say: ["Hi"]
+    listen:
+      %s
+      question: {id: q, type: choice, instructions: x, options: {"yes": y}}
+    options: {"yes": {next: b}}
+  b: {say: ["Bye"], action: end_call}
+"""
+    load(utt % "noInputMs: 5000")
+    for key in ("maxWaitMs: 500", "silenceMs: 900"):
+        with pytest.raises(dlg.DialogueError, match="only apply to mode: silence"):
+            load(utt % key)
+    sil = """
+start: w
+nodes:
+  w:
+    listen: {mode: silence, reprompt: false}
+    next: b
+  b: {say: ["Bye"], action: end_call}
+"""
+    with pytest.raises(dlg.DialogueError, match="silence-mode node cannot use reprompt"):
+        load(sil)

@@ -454,3 +454,12 @@ def test_outbound_session_uses_outbound_dialogue(tmp_path):
                 if msg["type"] == "websocket.close":
                     break
     assert decide.requests and "who" in decide.requests[0] and "confirm" not in decide.requests[0]
+
+
+def test_engine_call_id_in_call_log(tmp_path):
+    app, _ = make(tmp_path)
+    with TestClient(app) as c, c.websocket_connect("/app") as ws:
+        new_session(ws, call_id="abc")
+        new_session(ws, sid="CA-no-id")
+    assert json.loads((tmp_path / f"{SID}.json").read_text())["engineCallId"] == "abc"
+    assert json.loads((tmp_path / "CA-no-id.json").read_text())["engineCallId"] == ""

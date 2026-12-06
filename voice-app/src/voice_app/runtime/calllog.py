@@ -8,11 +8,11 @@ from pathlib import Path
 
 
 class CallLog:
-    def __init__(self, path_dir: str = "calls/", call_sid: str = "unknown"):
+    def __init__(self, path_dir: str = "calls/", call_sid: str = "unknown", engine_call_id: str = ""):
         self.call_sid = call_sid
         safe = re.sub(r"[^A-Za-z0-9._-]", "_", call_sid).replace("..", "_") or "unknown"
         self._path = Path(path_dir) / f"{safe}.json"
-        self.data: dict = {"call_sid": call_sid, "startedAt": time.time(), "turns": [], "reason": None}
+        self.data: dict = {"call_sid": call_sid, "engineCallId": engine_call_id, "startedAt": time.time(), "turns": [], "reason": None}
         self._closed = False
 
     def turn(self, **fields) -> None:
