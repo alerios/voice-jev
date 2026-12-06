@@ -19,6 +19,7 @@ TTS_PROVIDER=gemini DECISION_PROFILE=gemini-default DIALOGUE=confirm_only PUBLIC
 ```
 
 Settings: `DECISION_PROFILE`, `DECISION_ENGINE_URL`, `TTS_PROVIDER` (gemini|cloudflare|mock), `TTS_VOICE`, `DIALOGUE`,
+`DIALOGUE_OUTBOUND` (dialogue for calls whose session:new has `direction: "outbound"`, default `outbound_amd`),
 `PUBLIC_WS_BASE`, `CALLS_DIR` (per-call JSON logs, default `calls/`, gitignored), `TTS_TIMEOUT_S` (TTS HTTP timeout,
 default 8). The app also closes with 1009 any media frame over 64 KiB or /app message over 256 KiB; keep
 `--ws-max-size 65536` on uvicorn so oversized frames are rejected before buffering.

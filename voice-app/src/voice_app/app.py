@@ -374,11 +374,14 @@ def create_app(settings: Settings | None = None, deps: Deps | None = None) -> Fa
         return dialogues[name]
 
     get_dialogue(settings.dialogue)  # fail fast on a bad default
+    get_dialogue(settings.dialogue_outbound)
 
     async def run_warm(tts) -> None:
         """Background: never blocks readiness, never raises. Calls arriving meanwhile share in-flight synths."""
         try:
-            prompts = static_prompts(get_dialogue(settings.dialogue))
+            prompts = list(dict.fromkeys(
+                static_prompts(get_dialogue(settings.dialogue)) + static_prompts(get_dialogue(settings.dialogue_outbound))
+            ))
             ok, failed = await warm(tts, settings.tts_voice, prompts, concurrency=3)
             log.info("TTS warm-up done: %d ok, %d failed", ok, failed)
         except asyncio.CancelledError:
@@ -461,7 +464,9 @@ def create_app(settings: Settings | None = None, deps: Deps | None = None) -> Fa
                 dlg = get_dialogue(name)
             except DialogueError:
                 log.warning("call %s: unknown dialogue requested, using default", call_sid)
-        dlg = dlg or get_dialogue(settings.dialogue)
+        if dlg is None:
+            outbound = data.get("direction") == "outbound"
+            dlg = get_dialogue(settings.dialogue_outbound if outbound else settings.dialogue)
         ctx.log = CallLog(settings.calls_dir, call_sid)
         detector = TurnDetector(SileroVad(session=app.state.vad_session))
         ctx.engine = TurnEngine(

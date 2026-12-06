@@ -1,0 +1,20 @@
+# Placeholder (Task V3 replaces it): outbound answering-machine detection dialogue.
+start: who
+nodes:
+  who:
+    say: []
+    listen:
+      mode: utterance
+      question:
+        id: who
+        type: choice
+        instructions: "Who or what answered the outbound call?"
+        options:
+          person: "A live person answered and is talking"
+          machine: "A voicemail greeting or answering machine"
+          screener: "A call-screening service asking who is calling"
+    options:
+      person: {next: end}
+      machine: {next: end}
+      screener: {next: end}
+  end: {say: ["Outbound placeholder goodbye."], action: end_call}

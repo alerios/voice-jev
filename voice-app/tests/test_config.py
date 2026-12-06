@@ -2,7 +2,7 @@ import pytest
 
 from voice_app.config import Settings
 
-KEYS = ["DECISION_PROFILE", "DECISION_ENGINE_URL", "TTS_PROVIDER", "TTS_MODEL",
+KEYS = ["DIALOGUE_OUTBOUND", "DECISION_PROFILE", "DECISION_ENGINE_URL", "TTS_PROVIDER", "TTS_MODEL",
         "TTS_VOICE", "PUBLIC_WS_BASE", "DIALOGUE", "PORT"]
 
 
@@ -17,6 +17,7 @@ def test_settings_defaults(clean):
     s = Settings.from_env(load_dotenv_file=False)
     assert s.decision_profile == "gemini-default"
     assert s.dialogue == "u2_inbound"
+    assert s.dialogue_outbound == "outbound_amd"
     assert s.port == 8100
     assert s.decision_engine_url == "http://localhost:8088"
     assert s.tts_provider == "gemini"
@@ -63,3 +64,8 @@ def test_tts_timeout_default_and_override(clean):
     assert Settings.from_env(load_dotenv_file=False).tts_timeout_s == 8.0
     clean.setenv("TTS_TIMEOUT_S", "3.5")
     assert Settings.from_env(load_dotenv_file=False).tts_timeout_s == 3.5
+
+
+def test_dialogue_outbound_env(clean):
+    clean.setenv("DIALOGUE_OUTBOUND", "confirm_only")
+    assert Settings.from_env(load_dotenv_file=False).dialogue_outbound == "confirm_only"

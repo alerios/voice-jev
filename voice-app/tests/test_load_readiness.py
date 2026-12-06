@@ -108,6 +108,18 @@ def test_tts_warm_synthesizes_static_prompts_once(tmp_path):
     assert all(after[s] == 1 for s in static)  # the call added no synth for any static prompt
 
 
+def test_warm_covers_both_dialogues(tmp_path):
+    inner = CountingTts()
+    app = app_for(tmp_path, CachedTts(inner), tts_warm=True, dialogue_outbound="outbound_amd")
+    out_prompts = static_prompts(load_dialogue("outbound_amd"))
+    assert "Outbound placeholder goodbye." in out_prompts
+    with TestClient(app) as c:
+        wait_warm(c)
+    assert set(out_prompts) <= set(inner.texts)
+    both = static_prompts(load_dialogue("confirm_only")) + out_prompts
+    assert Counter(inner.texts) == Counter(dict.fromkeys(both, 1))  # deduplicated
+
+
 def test_tts_warm_off_reports_done(tmp_path):
     inner = CountingTts()
     with TestClient(app_for(tmp_path, CachedTts(inner))) as c:
