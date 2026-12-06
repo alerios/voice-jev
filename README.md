@@ -89,7 +89,7 @@ Five audio decision models (six setups: Clef-omni both as Cloudflare’s API and
 ![Decision Engine demo: answering-machine detection and an appointment-confirmation turn, live against Cloudflare Clef-omni](docs/demo/voice-jev-demo.gif)
 
 Live calls to Cloudflare Clef-omni through the engine's HTTP API:
-- **Answering-machine detection** (`engine/questions/amd.yaml`) on three phone recordings.
+- **Answering-machine detection** (`engine/questions/amd.yaml`) on three phone recordings (voicemail, voicemail after a ringtone, call screener) plus a synthetic "person answers" clip.
 - **Appointment confirmation** (`engine/questions/in_confirm.yaml`) on three synthetic caller replies (Qwen3-TTS with expressive delivery: warm, hesitant, angry), asking one multiple-choice, one yes/no and one score question in a single call.
 
 Full video: [docs/demo/voice-jev-demo.mp4](docs/demo/voice-jev-demo.mp4). Re-record with
@@ -210,7 +210,7 @@ engine/          Decision Engine: API, providers, profiles.yaml, questions/, tes
 voice-app/       call app for media-engine: VAD, turns, dialogues, TTS, call logs
 docs/demo/       recorded demo (cast, GIF, MP4) and the script that records it
 docs/bench/      smoke-benchmark results (CSV, summary) and the chart script
-data/clips/      the six test clips (spoken personal data silenced)
+data/clips/      the test clips, origins in data/clips/README.md (spoken personal data silenced)
 infra/aws-gpu/   disposable GPU box for self-hosted models, with automatic off-switches
 .env.example     vendor keys as placeholders (copy to .env, which is gitignored)
 ```

@@ -30,3 +30,52 @@ def test_parse_call_log():
          "timing": {"speechEndToDecisionMs": 900, "engineMs": 700}, "outcome": "answered"}]})
     assert out["reason"] == "booked" and out["events"][0]["speechEndToDecisionMs"] == 900
     assert out["events"][0]["ttsFirstAudio"] is None
+
+
+def test_outbound_direction_streams_immediately(tmp_path):
+    import argparse
+    import asyncio
+    import json
+    import wave
+
+    from websockets.asyncio.server import serve
+
+    wav = tmp_path / "c.wav"
+    with wave.open(str(wav), "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(16000)
+        w.writeframes(b"\x01\x00" * 3200)  # 0.2 s
+    seen: dict = {"binary": 0, "meta": None, "session": None}
+
+    async def media_handler(ws):
+        async for m in ws:  # the server never sends prompt audio
+            if isinstance(m, bytes):
+                seen["binary"] += 1
+            elif seen["meta"] is None:
+                seen["meta"] = json.loads(m)
+        # client closes when done
+
+    async def go():
+        async with serve(media_handler, "127.0.0.1", 0) as media_srv:
+            mport = media_srv.sockets[0].getsockname()[1]
+
+            async def app_handler(ws):
+                async for m in ws:
+                    msg = json.loads(m)
+                    if msg["type"] == "session:new":
+                        seen["session"] = msg
+                        await ws.send(json.dumps({"type": "ack", "data": [
+                            {"verb": "listen", "url": f"ws://127.0.0.1:{mport}", "sampleRate": 16000}]}))
+
+            async with serve(app_handler, "127.0.0.1", 0, subprotocols=["ws.jambonz.org"]) as app_srv:
+                aport = app_srv.sockets[0].getsockname()[1]
+                args = argparse.Namespace(
+                    app=f"ws://127.0.0.1:{aport}", clips=[str(wav)], dtmf="", dialogue="",
+                    calls_dir=str(tmp_path), prompt_timeout=0.3, tail_timeout=0.3, direction="outbound")
+                await fec.run(args)
+
+    asyncio.run(go())
+    assert seen["session"]["data"]["direction"] == "outbound"
+    assert seen["meta"]["direction"] == "outbound"
+    assert seen["binary"] >= 10  # clip frames were sent although no prompt audio ever arrived

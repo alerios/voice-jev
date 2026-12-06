@@ -5,7 +5,7 @@ app socket (session:new) -> listen ack -> media socket (metadata text frame) -> 
 real-time 20 ms clip frames (+ silence tail) and DTMF out -> close code -> verb:hook -> call log.
 
     uv run python scripts/fake_engine_call.py --app ws://localhost:8100/app \
-        --clips ../data/clips/confirm/yes-book-it.wav [--clips ...] [--dtmf 2] [--dialogue confirm_only]
+        --clips ../data/clips/confirm/yes-book-it.wav [--clips ...] [--dtmf 2] [--dialogue confirm_only] [--direction outbound]
 """
 from __future__ import annotations
 
@@ -75,7 +75,8 @@ async def run(args: argparse.Namespace) -> dict:
         metadata = {"dialogue": args.dialogue} if args.dialogue else {}
         await app.send(json.dumps({
             "type": "session:new", "msgid": str(uuid.uuid4()), "call_sid": call_sid,
-            "data": {"call_sid": call_sid, "from": "+15550001111", "to": "+15550002222", "metadata": metadata},
+            "data": {"call_sid": call_sid, "from": "+15550001111", "to": "+15550002222", "metadata": metadata,
+                     "direction": args.direction},
         }))
         ack = json.loads(await asyncio.wait_for(app.recv(), 10))
         listen = next(a for a in ack["data"] if a.get("verb") == "listen")
@@ -86,7 +87,7 @@ async def run(args: argparse.Namespace) -> dict:
         async with connect(listen["url"], max_size=None) as media:
             await media.send(json.dumps({
                 "callSid": call_sid, "from": "+15550001111", "to": "+15550002222",
-                "callId": call_sid, "sampleRate": 16000, "direction": "inbound",
+                "callId": call_sid, "sampleRate": 16000, "direction": args.direction,
             }))
             t0 = mark["turn_start"] = time.monotonic()
 
@@ -130,8 +131,9 @@ async def run(args: argparse.Namespace) -> dict:
                     await asyncio.sleep(0.2)
 
             dtask = asyncio.create_task(dtmf()) if args.dtmf else None
-            for clip in args.clips or []:
-                if not await quiet_wait(args.prompt_timeout):
+            for i, clip in enumerate(args.clips or []):
+                # outbound: the callee speaks first, so the first clip goes out at once (no prompt to wait for)
+                if not (args.direction == "outbound" and i == 0) and not await quiet_wait(args.prompt_timeout):
                     break
                 pcm = load_wav_16k(clip)
                 print(f"  sending clip {Path(clip).name} ({len(pcm) / 32000:.2f}s)")
@@ -185,6 +187,8 @@ def main() -> None:
     ap.add_argument("--clips", action="append", default=[], help="wav clip, one per turn (repeatable)")
     ap.add_argument("--dtmf", default="", help="digits sent once the first prompt audio begins")
     ap.add_argument("--dialogue", default="")
+    ap.add_argument("--direction", choices=["inbound", "outbound"], default="inbound",
+                    help="outbound: callee answers first, stream the first clip at once (no prompt wait)")
     ap.add_argument("--calls-dir", default="calls")
     ap.add_argument("--prompt-timeout", type=float, default=30.0)
     ap.add_argument("--tail-timeout", type=float, default=30.0)
