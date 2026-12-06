@@ -434,3 +434,99 @@ nodes:
 """)
     with pytest.raises(dlg.DialogueError, match="prefetch"):
         dlg.load(str(p))
+
+
+SILENCE_NODES = """
+start: wait
+nodes:
+  wait:
+    listen: {mode: silence, silenceMs: 900, maxWaitMs: 5000, noInputMs: 4000, maxUtteranceMs: 8000}
+    next: ask
+  ask:
+    say: ["Is this a person?"]
+    listen:
+      mode: utterance
+      extras: %s
+      reprompt: %s
+      question: {id: kind, type: choice, instructions: "who", options: {person: "a person"}}
+    options: {person: {next: done}}
+    onLowConfidence: lowc
+    onNoInput: noin
+  lowc: {say: ["lc"], action: end_call}
+  noin: {say: ["ni"], action: end_call}
+  done: {say: ["ok"], action: end_call}
+"""
+
+
+def amd_harness(tmp_path, extras="true", reprompt="true"):
+    p = tmp_path / "amd.yaml"
+    p.write_text(SILENCE_NODES % (extras, reprompt))
+    return Harness(tmp_path, str(p))
+
+
+async def test_extras_false_sends_only_the_node_question(tmp_path):
+    h = amd_harness(tmp_path, extras="false")
+    await h.runner.start()
+    await h.raw(source="silence")
+    assert list(h.turn.listen.questions) == ["kind"]
+    answers = choice("kind", "person")
+    answers["wants_human"] = {"type": "noul", "noul": 0.99, "confidence": 0.99}
+    await h.runner.on_result(Decision(turnId=h.turn.turnId, source="voice", answers=answers))
+    assert h.turn.say == ["ok"]  # no transfer
+
+
+async def test_extras_default_keeps_wants_human(tmp_path):
+    h = amd_harness(tmp_path)
+    await h.runner.start()
+    await h.raw(source="silence")
+    assert set(h.turn.listen.questions) == {"kind", "wants_human", "frustration"}
+
+
+async def test_reprompt_false_goes_straight_to_fallback(tmp_path):
+    from voice_app.runtime.runner import DEFAULT_PROMPT_REPEAT, NO_INPUT_REPEAT
+    h = amd_harness(tmp_path, reprompt="false")
+    await h.runner.start()
+    await h.raw(source="silence")
+    await h.say("person", p=0.1)
+    assert h.turn.say == ["lc"]
+    h = amd_harness(tmp_path, reprompt="false")
+    await h.runner.start()
+    await h.raw(source="silence")
+    await h.raw(source="noInput")
+    assert h.turn.say == ["ni"]
+    for t in h.turns:
+        assert DEFAULT_PROMPT_REPEAT not in t.say and NO_INPUT_REPEAT not in t.say
+
+
+async def test_listen_first_state_text_and_overrides(tmp_path):
+    h = amd_harness(tmp_path)
+    await h.runner.start()
+    L = h.turn.listen
+    assert L.mode == "silence" and L.state == "Call just connected; nothing has been said yet."
+    assert (L.silenceMs, L.maxWaitMs, L.noInputTimeoutMs, L.maxUtteranceMs) == (900, 5000, 4000, 8000)
+    await h.raw(source="silence")
+    assert h.turn.listen.mode == "utterance" and h.turn.listen.state == "Agent asked: 'Is this a person?'"
+
+
+def test_silence_validation(tmp_path):
+    def load(text):
+        p = tmp_path / "s.yaml"
+        p.write_text(text)
+        return dlg.load(str(p))
+
+    ok = """
+start: w
+nodes:
+  w:
+    listen: {mode: silence%s}
+    %s
+  b: {say: ["Bye"], action: end_call}
+"""
+    load(ok % ("", "next: b"))
+    with pytest.raises(dlg.DialogueError, match="needs a next"):
+        load(ok % ("", "say: []"))
+    q = ", question: {id: q, type: choice, instructions: x, options: {a: a}}"
+    with pytest.raises(dlg.DialogueError, match="cannot have a question"):
+        load(ok % (q, "next: b"))
+    with pytest.raises(dlg.DialogueError, match="needs a question"):
+        load(ok.replace("mode: silence", "mode: utterance") % ("", "next: b"))

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Literal
 
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
@@ -29,10 +30,16 @@ class Question(BaseModel):
 class ListenSpec(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    mode: str = "utterance"
+    mode: Literal["utterance", "window", "silence"] = "utterance"
     windowMs: int = 3000
-    question: Question
+    question: Question | None = None  # required unless mode is "silence"
     dtmf: dict[str, str] = Field(default_factory=dict)
+    extras: bool = True  # False: no wants_human / frustration questions and no wants_human transfer
+    reprompt: bool = True  # False: low confidence / no input go straight to onLowConfidence / onNoInput
+    noInputMs: int | None = None  # overrides Listen.noInputTimeoutMs
+    maxUtteranceMs: int | None = None
+    silenceMs: int = 1200  # silence mode only
+    maxWaitMs: int = 20000  # silence mode only
 
 
 class Option(BaseModel):
@@ -92,6 +99,16 @@ def _validate(d: Dialogue) -> None:
             continue
         if n.action is not None:
             raise DialogueError(f"{where}: a listening node cannot have an action")
+        if n.listen.mode == "silence":
+            if n.listen.question is not None:
+                raise DialogueError(f"{where}: a silence-mode node cannot have a question")
+            if n.options:
+                raise DialogueError(f"{where}: a silence-mode node cannot have options")
+            if n.next is None:
+                raise DialogueError(f"{where}: a silence-mode node needs a next node")
+            continue
+        if n.listen.question is None:
+            raise DialogueError(f"{where}: a listening node needs a question")
         if n.listen.question.id in RESERVED_QUESTION_IDS:
             raise DialogueError(f"{where}: question id '{n.listen.question.id}' is reserved")
         opts = n.listen.question.options

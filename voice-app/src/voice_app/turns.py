@@ -29,8 +29,10 @@ class Listen(BaseModel):
     starts up to 300 ms before the confirmed speech start, so the window runs from the first sound (which
     lies inside the pre-roll) rather than from the later SpeechStart confirmation."""
 
-    mode: Literal["utterance", "window"] = "utterance"
+    mode: Literal["utterance", "window", "silence"] = "utterance"
     windowMs: int = 3000
+    silenceMs: int = 1200  # silence mode: no voiced chunk for this long ends the turn (no decide request)
+    maxWaitMs: int = 20000  # silence mode: hard cap
     noInputTimeoutMs: int = 6000
     maxUtteranceMs: int = 12000
     state: str = ""
@@ -49,7 +51,7 @@ class Turn(BaseModel):
 class Decision(BaseModel):
     type: Literal["decision"] = "decision"
     turnId: str
-    source: Literal["voice", "dtmf", "noInput", "error"]
+    source: Literal["voice", "dtmf", "noInput", "error", "silence"]
     answers: dict = Field(default_factory=dict)
     bargedIn: bool = False
     timing: dict[str, int] = Field(default_factory=lambda: {"speechEndToDecisionMs": 0, "engineMs": 0})
@@ -156,6 +158,7 @@ class _Run:
         self.finalized = False  # capture closed or DTMF decided: no more audio is used
         self.finished = False  # a result was reported (or is being reported)
         self.retired = False  # replaced or closed: a queued result for this run is stale
+        self.listen_t0: float | None = None  # silence mode: detector audio time when listening began
         self.tts_chars = sum(len(s) for s in turn.say)
 
 
@@ -303,6 +306,8 @@ class TurnEngine:
             self._emit(run, TurnEnded(turnId=turn.turnId, action=turn.action))
         elif tts_error is not None:
             self._emit(run, self._decision(run, "error", error=tts_error))
+        elif turn.listen.mode == "silence":
+            run.listen_t0 = self._det.t_ms
         elif run.cap is not None:
             run.pending = False  # the caller was already speaking when the prompt ended
         else:
@@ -318,6 +323,10 @@ class TurnEngine:
     async def feed_audio(self, frame: bytes) -> None:
         run = self._run
         if self._closed or run is None or run.turn.listen is None or run.finished or run.finalized:
+            return
+        if run.turn.listen.mode == "silence":
+            self._det.feed(frame)
+            self._check_silence(run)
             return
         was_capturing = run.cap is not None
         if was_capturing:
@@ -335,6 +344,20 @@ class TurnEngine:
         limit = (listen.windowMs if listen.mode == "window" else listen.maxUtteranceMs) * BYTES_PER_MS
         if len(cap) >= limit:
             self._finalize(run, bytes(cap[:limit]))
+
+    def _check_silence(self, run: _Run) -> None:
+        """Silence mode, on audio time: end once silenceMs passed since the last voiced chunk (or since
+        listening began), or at maxWaitMs. Not before the prompt (if any) has finished playing."""
+        t0 = run.listen_t0
+        if t0 is None or run.finished:
+            return
+        listen = run.turn.listen
+        now = self._det.t_ms
+        last = self._det.last_voiced_ms
+        ref = t0 if last is None else max(t0, last)
+        if now - ref >= listen.silenceMs or now - t0 >= listen.maxWaitMs:
+            run.finalized = True
+            self._emit(run, self._decision(run, "silence"))
 
     async def _on_event(self, run: _Run, ev) -> None:
         listen = run.turn.listen

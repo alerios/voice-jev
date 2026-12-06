@@ -95,7 +95,9 @@ class Runner:
             await self._ended(node, result)
             return
         self._turn_log(node, result)
-        if result.source == "noInput":
+        if result.source == "silence":
+            self._enter(node.next)
+        elif result.source == "noInput":
             self._no_input()
         elif result.source == "error":
             self._low_confidence(node, "error")
@@ -104,10 +106,14 @@ class Runner:
 
     def build_questions(self, node: Node) -> dict:
         q = node.listen.question
+        if q is None:
+            return {}
         criteria = {k: self._fmt(v) for k, v in q.options.items()}
         criteria["other"] = OTHER
-        return {
-            q.id: {"type": "choice", "instructions": self._fmt(q.instructions), "criteria": criteria},
+        out = {q.id: {"type": "choice", "instructions": self._fmt(q.instructions), "criteria": criteria}}
+        if not node.listen.extras:
+            return out
+        return out | {
             "wants_human": {"type": "noul", "instructions": "Is the caller asking to speak to a human agent?"},
             "frustration": {
                 "type": "score",
@@ -119,7 +125,7 @@ class Runner:
     # ---- decisions -----------------------------------------------------------------------------
 
     def _decide(self, node: Node, d: Decision) -> None:
-        wh = d.answers.get("wants_human")
+        wh = d.answers.get("wants_human") if node.listen.extras else None
         if isinstance(wh, dict) and float(wh.get("noul") or 0.0) > WANTS_HUMAN_THRESHOLD:
             self._transfer()
             return
@@ -171,7 +177,7 @@ class Runner:
 
     def _low_confidence(self, node: Node, kind: str = "low") -> None:
         self._low += 1
-        if self._low == 1:
+        if self._low == 1 and node.listen.reprompt:
             self._enter(self._node_id, prefix=[DEFAULT_PROMPT_REPEAT], keep_counters=True)
             return
         override = node.onError if kind == "error" and node.onError else node.onLowConfidence
@@ -180,7 +186,7 @@ class Runner:
     def _no_input(self) -> None:
         node = self.dialogue.nodes[self._node_id]
         self._noinput += 1
-        if self._noinput == 1:
+        if self._noinput == 1 and node.listen.reprompt:
             self._enter(self._node_id, prefix=[NO_INPUT_REPEAT], keep_counters=True)
         else:
             self._fallback(node.onNoInput, default_transfer=False)
@@ -244,12 +250,23 @@ class Runner:
         say = (prefix or []) + [self._fmt(s) for s in node.say]
         turn = Turn(turnId=self._next_id(), say=say, bargeIn=node.bargeIn)
         if node.listen:
+            spec = node.listen
+            extra = {}
+            if spec.noInputMs is not None:
+                extra["noInputTimeoutMs"] = spec.noInputMs
+            if spec.maxUtteranceMs is not None:
+                extra["maxUtteranceMs"] = spec.maxUtteranceMs
+            state = (f"Agent asked: '{' '.join(self._fmt(s) for s in node.say)}'" if node.say
+                     else "Call just connected; nothing has been said yet.")
             turn.listen = Listen(
-                mode=node.listen.mode,
-                windowMs=node.listen.windowMs,
-                state=f"Agent asked: '{' '.join(self._fmt(s) for s in node.say)}'",
+                mode=spec.mode,
+                windowMs=spec.windowMs,
+                silenceMs=spec.silenceMs,
+                maxWaitMs=spec.maxWaitMs,
+                state=state,
                 questions=self.build_questions(node),
-                dtmfMap={k: [node.listen.question.id, o] for k, o in node.listen.dtmf.items()},
+                dtmfMap={k: [spec.question.id, o] for k, o in spec.dtmf.items()} if spec.question else {},
+                **extra,
             )
         elif node.action:
             turn.action = Action(name=node.action, arguments={"reason": node.reason})
