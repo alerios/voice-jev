@@ -440,7 +440,7 @@ SILENCE_NODES = """
 start: wait
 nodes:
   wait:
-    listen: {mode: silence, silenceMs: 900, maxWaitMs: 5000, noInputMs: 4000, maxUtteranceMs: 8000}
+    listen: {mode: silence, silenceMs: 900, maxWaitMs: 5000}
     next: ask
   ask:
     say: ["Is this a person?"]
@@ -448,6 +448,8 @@ nodes:
       mode: utterance
       extras: %s
       reprompt: %s
+      noInputMs: 4000
+      maxUtteranceMs: 8000
       question: {id: kind, type: choice, instructions: "who", options: {person: "a person"}}
     options: {person: {next: done}}
     onLowConfidence: lowc
@@ -503,8 +505,9 @@ async def test_listen_first_state_text_and_overrides(tmp_path):
     await h.runner.start()
     L = h.turn.listen
     assert L.mode == "silence" and L.state == "Call just connected; nothing has been said yet."
-    assert (L.silenceMs, L.maxWaitMs, L.noInputTimeoutMs, L.maxUtteranceMs) == (900, 5000, 4000, 8000)
+    assert (L.silenceMs, L.maxWaitMs) == (900, 5000)
     await h.raw(source="silence")
+    assert (h.turn.listen.noInputTimeoutMs, h.turn.listen.maxUtteranceMs) == (4000, 8000)
     assert h.turn.listen.mode == "utterance" and h.turn.listen.state == "Agent asked: 'Is this a person?'"
 
 
@@ -530,3 +533,57 @@ nodes:
         load(ok % (q, "next: b"))
     with pytest.raises(dlg.DialogueError, match="needs a question"):
         load(ok.replace("mode: silence", "mode: utterance") % ("", "next: b"))
+
+
+async def test_wants_human_transfers_when_extras_true(tmp_path):
+    h = amd_harness(tmp_path)
+    await h.runner.start()
+    await h.raw(source="silence")
+    answers = choice("kind", "person")
+    answers["wants_human"] = {"type": "noul", "noul": 0.99, "confidence": 0.99}
+    await h.runner.on_result(Decision(turnId=h.turn.turnId, source="voice", answers=answers))
+    assert h.turn.action.name == "transfer_call"
+
+
+def test_reprompt_false_requires_fallbacks_and_silence_rules(tmp_path):
+    def load(text):
+        p = tmp_path / "v.yaml"
+        p.write_text(text)
+        return dlg.load(str(p))
+
+    node = """
+start: a
+nodes:
+  a:
+    say: ["Hi"]
+    listen:
+      reprompt: false
+      question: {id: q, type: choice, instructions: x, options: {"yes": y}}
+    options: {"yes": {next: b}}
+    %s
+  b: {say: ["Bye"], action: end_call}
+"""
+    load(node % "onLowConfidence: end\n    onNoInput: end")
+    for partial in ("onLowConfidence: end", "onNoInput: end", "reason: completed"):
+        with pytest.raises(dlg.DialogueError, match="reprompt false needs"):
+            load(node % partial)
+
+    sil = """
+start: w
+nodes:
+  w:
+    listen: {mode: silence%s}
+    next: b
+    %s
+  b: {say: ["Bye"], action: end_call}
+"""
+    for bad in (", silenceMs: 0", ", silenceMs: 3000, maxWaitMs: 2000", ", noInputMs: 5"):
+        with pytest.raises(dlg.DialogueError):
+            load(sil % (bad, ""))
+    for extra in ("onNoInput: end", "onError: end", "threshold: 0.5", "onLowConfidence: end"):
+        with pytest.raises(dlg.DialogueError, match="cannot use"):
+            load(sil % ("", extra))
+    with pytest.raises(dlg.DialogueError, match="cannot use"):
+        load(sil % (", maxUtteranceMs: 1000", ""))
+    with pytest.raises(dlg.DialogueError, match="maxUtteranceMs must be"):
+        load(node.replace("reprompt: false", "maxUtteranceMs: 0") % "")

@@ -308,10 +308,17 @@ class TurnEngine:
             self._emit(run, self._decision(run, "error", error=tts_error))
         elif turn.listen.mode == "silence":
             run.listen_t0 = self._det.t_ms
+            # wall-clock backstop for when caller frames stop arriving (DTX, dropped RTP)
+            run.noinput_task = self._spawn(run, self._silence_backstop(run))
         elif run.cap is not None:
             run.pending = False  # the caller was already speaking when the prompt ended
         else:
             run.noinput_task = self._spawn(run, self._noinput(run))
+
+    async def _silence_backstop(self, run: _Run) -> None:
+        await asyncio.sleep(run.turn.listen.maxWaitMs / 1000 + 0.5)
+        run.finalized = True
+        self._emit(run, self._decision(run, "silence"))
 
     async def _noinput(self, run: _Run) -> None:
         await asyncio.sleep(run.turn.listen.noInputTimeoutMs / 1000)

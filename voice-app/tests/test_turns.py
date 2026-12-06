@@ -471,3 +471,19 @@ async def test_silence_mode_cap(h):
     assert 2000 - 40 <= (i + 1) * FRAME_MS <= 2000 + 80
     assert h.results[0][1].source == "silence"
     assert h.decide.calls == []
+
+
+async def test_silence_counted_from_turn_start_when_nobody_speaks(h):
+    await h.engine.start(silence_turn(silenceMs=1200, maxWaitMs=60000))
+    await asyncio.sleep(0.05)
+    i = await feed_fast(h, silence(3000))
+    assert i is not None
+    assert 1200 - 40 <= (i + 1) * FRAME_MS <= 1200 + 80
+    assert h.results[0][1].source == "silence"
+
+
+async def test_silence_wall_clock_backstop_without_frames(h):
+    await h.engine.start(silence_turn(silenceMs=100, maxWaitMs=300))
+    await asyncio.wait_for(h.got.wait(), 3)
+    await asyncio.sleep(0.8)
+    assert [r.source for _, r in h.results] == ["silence"]

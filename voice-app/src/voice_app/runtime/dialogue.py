@@ -99,7 +99,22 @@ def _validate(d: Dialogue) -> None:
             continue
         if n.action is not None:
             raise DialogueError(f"{where}: a listening node cannot have an action")
+        ls = n.listen
+        if ls.silenceMs <= 0 or ls.maxWaitMs < ls.silenceMs:
+            raise DialogueError(f"{where}: needs silenceMs > 0 and maxWaitMs >= silenceMs")
+        for fld in ("noInputMs", "maxUtteranceMs"):
+            v = getattr(ls, fld)
+            if v is not None and v <= 0:
+                raise DialogueError(f"{where}: {fld} must be > 0")
+        if not ls.reprompt and (n.onLowConfidence is None or n.onNoInput is None):
+            raise DialogueError(f"{where}: reprompt false needs both onLowConfidence and onNoInput")
         if n.listen.mode == "silence":
+            unused = [f for f, v in (
+                ("dtmf", ls.dtmf), ("onLowConfidence", n.onLowConfidence), ("onNoInput", n.onNoInput),
+                ("onError", n.onError), ("threshold", n.threshold), ("noInputMs", ls.noInputMs),
+                ("maxUtteranceMs", ls.maxUtteranceMs)) if v]
+            if unused:
+                raise DialogueError(f"{where}: a silence-mode node cannot use {', '.join(unused)}")
             if n.listen.question is not None:
                 raise DialogueError(f"{where}: a silence-mode node cannot have a question")
             if n.options:
