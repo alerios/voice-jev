@@ -487,3 +487,32 @@ async def test_silence_wall_clock_backstop_without_frames(h):
     await asyncio.wait_for(h.got.wait(), 3)
     await asyncio.sleep(0.8)
     assert [r.source for _, r in h.results] == ["silence"]
+
+
+# ---- per-turn endSilenceMs -------------------------------------------------------------------
+
+async def _person_decisions(h, **kw):
+    pcm = load_wav_16k(CLIPS / "amd" / "person.wav")
+    await h.engine.start(utterance_turn([], **kw))
+    await asyncio.sleep(0.05)
+    for f in frames(pcm + silence(2500)):
+        await h.engine.feed_audio(f)
+        for _ in range(3):
+            await asyncio.sleep(0)
+        if h.decide.calls:
+            break
+    await asyncio.sleep(0.05)
+    return len(pcm), h.decide.calls
+
+
+async def test_end_silence_ms_keeps_one_utterance_across_a_long_gap(h):
+    n, calls = await _person_decisions(h, endSilenceMs=1500)
+    assert len(calls) == 1
+    clip = calls[0][1]
+    assert len(clip) >= n * 0.9  # both phrases are in the captured clip
+
+
+async def test_default_end_silence_splits_at_the_gap(h):
+    n, calls = await _person_decisions(h)
+    assert len(calls) == 1
+    assert len(calls[0][1]) < n * 0.8  # finalized at the gap: only the first phrase

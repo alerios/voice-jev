@@ -9,6 +9,7 @@ nodes:
       extras: false
       reprompt: false
       noInputMs: 8000
+      endSilenceMs: 1500
       maxUtteranceMs: 12000
       question:
         id: who
@@ -58,6 +59,7 @@ nodes:
       extras: false
       reprompt: false
       noInputMs: 8000
+      endSilenceMs: 1500
       maxUtteranceMs: 12000
       question:
         id: who2

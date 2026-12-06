@@ -38,6 +38,7 @@ class ListenSpec(BaseModel):
     reprompt: bool = True  # False: low confidence / no input go straight to onLowConfidence / onNoInput
     noInputMs: int | None = None  # overrides Listen.noInputTimeoutMs
     maxUtteranceMs: int | None = None
+    endSilenceMs: int | None = None  # trailing silence that ends an utterance (None = 600 ms detector default)
     silenceMs: int = 1200  # silence mode only
     maxWaitMs: int = 20000  # silence mode only
 
@@ -102,7 +103,7 @@ def _validate(d: Dialogue) -> None:
         ls = n.listen
         if ls.silenceMs <= 0 or ls.maxWaitMs < ls.silenceMs:
             raise DialogueError(f"{where}: needs silenceMs > 0 and maxWaitMs >= silenceMs")
-        for fld in ("noInputMs", "maxUtteranceMs"):
+        for fld in ("noInputMs", "maxUtteranceMs", "endSilenceMs"):
             v = getattr(ls, fld)
             if v is not None and v <= 0:
                 raise DialogueError(f"{where}: {fld} must be > 0")
@@ -112,7 +113,7 @@ def _validate(d: Dialogue) -> None:
             unused = [f for f, v in (
                 ("dtmf", ls.dtmf), ("onLowConfidence", n.onLowConfidence), ("onNoInput", n.onNoInput),
                 ("onError", n.onError), ("threshold", n.threshold), ("noInputMs", ls.noInputMs),
-                ("maxUtteranceMs", ls.maxUtteranceMs)) if v]
+                ("maxUtteranceMs", ls.maxUtteranceMs), ("endSilenceMs", ls.endSilenceMs)) if v]
             if unused:
                 raise DialogueError(f"{where}: a silence-mode node cannot use {', '.join(unused)}")
             if n.listen.question is not None:

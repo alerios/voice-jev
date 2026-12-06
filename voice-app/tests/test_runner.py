@@ -649,3 +649,44 @@ async def test_amd_low_confidence_unknown(tmp_path):
     assert not _says(h.turn).strip()
     await h.runner.on_result(TurnEnded(turnId=h.turn.turnId, action=h.turn.action))
     assert h.ended == ["unknown_answer"]
+
+
+def test_end_silence_ms_validation(tmp_path):
+    def load(text):
+        p = tmp_path / "e.yaml"
+        p.write_text(text)
+        return dlg.load(str(p))
+
+    node = """
+start: a
+nodes:
+  a:
+    say: ["Hi"]
+    listen:
+      endSilenceMs: %s
+      question: {id: q, type: choice, instructions: x, options: {"yes": y}}
+    options: {"yes": {next: b}}
+  b: {say: ["Bye"], action: end_call}
+"""
+    load(node % 1500)
+    for bad in (0, -5):
+        with pytest.raises(dlg.DialogueError, match="endSilenceMs"):
+            load(node % bad)
+    sil = """
+start: w
+nodes:
+  w:
+    listen: {mode: silence, endSilenceMs: 1500}
+    next: b
+  b: {say: ["Bye"], action: end_call}
+"""
+    with pytest.raises(dlg.DialogueError, match="cannot use"):
+        load(sil)
+
+
+def test_outbound_amd_who_nodes_wait_for_long_pauses():
+    d = dlg.load("outbound_amd")
+    for nid in ("who", "who2"):
+        assert d.nodes[nid].listen.endSilenceMs == 1500
+    assert all(n.listen.endSilenceMs is None for k, n in d.nodes.items()
+               if n.listen and k not in ("who", "who2"))

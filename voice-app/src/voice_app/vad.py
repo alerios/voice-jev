@@ -78,7 +78,8 @@ class TurnDetector:
     ):
         self.vad = vad
         self.start_ms = start_ms
-        self.end_silence_ms = end_silence_ms
+        self.default_end_silence_ms = end_silence_ms
+        self.end_silence_ms = end_silence_ms  # per-turn override: the engine sets it on turn start
         self.threshold = threshold
         self._pre_roll_bytes = pre_roll_ms * SAMPLE_RATE // 1000 * 2
         self.reset()

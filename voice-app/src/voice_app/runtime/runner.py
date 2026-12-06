@@ -254,6 +254,8 @@ class Runner:
             extra = {}
             if spec.noInputMs is not None:
                 extra["noInputTimeoutMs"] = spec.noInputMs
+            if spec.endSilenceMs is not None:
+                extra["endSilenceMs"] = spec.endSilenceMs
             if spec.maxUtteranceMs is not None:
                 extra["maxUtteranceMs"] = spec.maxUtteranceMs
             state = (f"Agent asked: '{' '.join(self._fmt(s) for s in node.say)}'" if node.say

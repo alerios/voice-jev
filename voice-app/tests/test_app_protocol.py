@@ -446,7 +446,7 @@ def test_outbound_session_uses_outbound_dialogue(tmp_path):
             m.send_text(json.dumps({"callSid": SID, "sampleRate": 16000}))
             time.sleep(0.5)  # no prompt audio: the first node has nothing to say
             pace(m, load_wav_16k(CLIPS / "confirm" / "yes-book-it.wav"))
-            pace(m, b"\x00" * 32000)
+            pace(m, b"\x00" * 64000)  # who has endSilenceMs 1500
             deadline = time.monotonic() + 10
             while time.monotonic() < deadline and not decide.requests:
                 msg = m.receive()

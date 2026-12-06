@@ -31,6 +31,7 @@ class Listen(BaseModel):
 
     mode: Literal["utterance", "window", "silence"] = "utterance"
     windowMs: int = 3000
+    endSilenceMs: int | None = None  # utterance mode: trailing silence that ends the utterance (None = detector default)
     silenceMs: int = 1200  # silence mode: no voiced chunk for this long ends the turn (no decide request)
     maxWaitMs: int = 20000  # silence mode: hard cap
     noInputTimeoutMs: int = 6000
@@ -205,6 +206,8 @@ class TurnEngine:
         run = _Run(turn)
         self._run = run
         self._det.reset()
+        self._det.end_silence_ms = (turn.listen.endSilenceMs if turn.listen and turn.listen.endSilenceMs
+                                    else self._det.default_end_silence_ms)
         run.speak_task = self._spawn(run, self._speak(run))
 
     async def close(self) -> None:
