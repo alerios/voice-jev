@@ -10,15 +10,13 @@ import onnxruntime as ort
 
 from .audio import SAMPLE_RATE
 from .metrics import Metrics
-from .vad import CHUNK, CONTEXT
+from .vad import CHUNK, CONTEXT, SlotReleased
+
+__all__ = ["SlotReleased", "VadBatcher", "VadSlot"]
 
 log = logging.getLogger("voice_app.vad")
 
 _INIT_CAP = 64
-
-
-class SlotReleased(Exception):
-    """The slot was released (call ending) while its chunk was pending."""
 
 
 class _Req:
@@ -153,18 +151,18 @@ class VadBatcher:
     # ---- tick loop -------------------------------------------------------------------------
 
     async def _run(self) -> None:
-        """Fixed-period ticks on a monotonic schedule (no drift); a full batch fires at once. The schedule is
-        re-anchored only after an idle gap, and an overrunning run skips to the next future deadline."""
+        """Ticks sit on a fixed monotonic grid (anchor + k * tick) that survives idle gaps, so a call that submits
+        a chunk every 32 ms and awaits it keeps a constant phase and never falls behind. A full batch fires at
+        once; an overrunning run just waits for the next future grid point."""
         loop = asyncio.get_running_loop()
-        deadline: float | None = None
+        anchor = loop.time()
+        tick = self._tick_s
         while True:
             if not self._pending:
                 self._wake.clear()
-                deadline = None
                 await self._wake.wait()
             now = loop.time()
-            if deadline is None:
-                deadline = now + self._tick_s
+            deadline = anchor + (int((now - anchor) / tick) + 1) * tick
             if len(self._pending) < self._max_batch:
                 try:
                     await asyncio.wait_for(self._full.wait(), max(0.0, deadline - now))
@@ -182,10 +180,6 @@ class VadBatcher:
                 except Exception:  # never let the tick task die
                     log.exception("VAD batch failed")
                     self._fail(batch)
-            deadline += self._tick_s
-            now = loop.time()
-            if deadline <= now:
-                deadline += self._tick_s * (int((now - deadline) / self._tick_s) + 1)
 
     def _fail(self, batch: list[_Req]) -> None:
         if self._metrics is not None:

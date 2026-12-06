@@ -1,4 +1,5 @@
 import asyncio
+import time
 from pathlib import Path
 
 import numpy as np
@@ -116,31 +117,41 @@ async def test_afeed_returns_empty_when_slot_released_mid_chunk(mb):
     assert b.live_slots == 0
 
 
-async def test_realtime_cadence_lag_is_bounded(session):
-    tick = 32.0
-    b = VadBatcher(session, tick_ms=tick)
+class SlowSession:
+    """Adds a fixed run time r to every ONNX run (executor thread)."""
+
+    def __init__(self, inner, r_s: float = 0.003):
+        self._inner, self._r = inner, r_s
+
+    def run(self, *a, **k):
+        time.sleep(self._r)
+        return self._inner.run(*a, **k)
+
+
+@pytest.mark.parametrize("n_slots", [1, 8])
+async def test_open_loop_cadence_has_no_cumulative_drift(session, n_slots):
+    # each call submits chunk i at t0 + i*tick and awaits it before the next; with run time r > 0 a loop whose cycle
+    # is tick + r falls behind r per chunk (60 chunks x ~3.5 ms >> the margin), a grid-aligned one does not.
+    tick, n = 32.0, 60
+    b = VadBatcher(SlowSession(session), tick_ms=tick)
     await b.start()
     try:
-        cs = chunks_of(CLIPS[1], 94)
-        slots = [b.slot() for _ in range(8)]  # a busy process: 8 calls at once
+        cs = chunks_of(CLIPS[1], n)
+        assert len(cs) == n
+        slots = [b.slot() for _ in range(n_slots)]
         loop = asyncio.get_running_loop()
-        lags: list[float] = []
+        t0 = loop.time()
 
         async def drive(s):
-            t0 = loop.time()
             for i, c in enumerate(cs):
                 delay = t0 + i * tick / 1000 - loop.time()
                 if delay > 0:
                     await asyncio.sleep(delay)
-                sub = loop.time()
                 await s.aprob(c)
-                lags.append((loop.time() - sub) * 1000)
+            return loop.time() - t0
 
-        await asyncio.gather(*(drive(s) for s in slots))
-        assert max(lags) <= 2 * tick
-        n = len(cs)
-        first, last = lags[: 8 * 10], lags[-8 * 10 :]
-        assert sum(last) / len(last) <= sum(first) / len(first) + tick / 2  # no drift
+        walls = await asyncio.gather(*(drive(s) for s in slots))
+        assert max(walls) <= (n + 3) * tick / 1000
     finally:
         await b.aclose()
 

@@ -50,6 +50,10 @@ class SileroVad:
         return self.prob(chunk)
 
 
+class SlotReleased(Exception):
+    """The VAD slot was released (call ending) while its chunk was pending. Re-exported by vad_batch."""
+
+
 @dataclass(frozen=True)
 class SpeechStart:
     at_ms: float
@@ -137,8 +141,6 @@ class TurnDetector:
         return events
 
     async def afeed(self, frame: bytes) -> list[VadEvent]:
-        from .vad_batch import SlotReleased  # vad_batch imports this module
-
         events: list[VadEvent] = []
         epoch = self._epoch
         self._ingest(frame)

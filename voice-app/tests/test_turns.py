@@ -538,7 +538,7 @@ async def test_silence_path_ignores_stale_run_after_afeed_await(h):
     assert run is not None and run.listen_t0 is not None
     h.engine._det.vad = GatedVad()
     fs = list(frames(b"\x00" * 2 * 16000))
-    t = asyncio.ensure_future(_feed_n(h, fs, 26))  # the 26th frame completes a chunk and blocks on the gate
+    t = asyncio.ensure_future(_feed_n(h, fs, 26))  # the 26th frame completes a chunk, whose probability then waits on the gate
     await asyncio.sleep(0.05)
     run.finalized = True  # a result / barge-in lands while the chunk is in flight
     gate.set()
