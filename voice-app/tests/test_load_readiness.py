@@ -99,7 +99,7 @@ def test_tts_warm_synthesizes_static_prompts_once(tmp_path):
     assert "Transferring you to an agent now." in static and "Sorry, I didn't catch that." in static
     assert "Sorry, I didn't hear anything." in static and "Okay, goodbye." in static
     assert not any("{" in s for s in static) and len(static) == len(set(static))
-    app = app_for(tmp_path, tts, tts_warm=True)
+    app = app_for(tmp_path, tts, tts_warm=True, dialogue_outbound="confirm_only")
     with TestClient(app) as c:
         wait_warm(c)
         assert Counter(inner.texts) == Counter(static)
@@ -130,7 +130,7 @@ def test_tts_warm_off_reports_done(tmp_path):
 def test_tts_warm_failure_is_non_fatal_and_key_free(tmp_path, caplog):
     caplog.set_level(logging.DEBUG)
     inner = CountingTts(fail=True)
-    app = app_for(tmp_path, CachedTts(inner), tts_warm=True)
+    app = app_for(tmp_path, CachedTts(inner), tts_warm=True, dialogue_outbound="confirm_only")
     with TestClient(app) as c:
         assert c.get("/healthz").json() == {"status": "ok"}
         wait_warm(c)
