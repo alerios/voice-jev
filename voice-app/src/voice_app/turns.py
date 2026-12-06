@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field
 
 from .audio import FRAME_BYTES, FRAME_MS, frames
 from .decide import DecideResult
+from .playout import PlayoutClock
 from .vad import SpeechContinues, SpeechEnd, SpeechStart, TurnDetector
 
 log = logging.getLogger(__name__)
@@ -72,67 +73,107 @@ class MediaPort(Protocol):
 
 
 class Pacer:
-    """Sends 20 ms frames in real time, never more than `lead_ms` of audio ahead of the wall clock."""
+    """Sends 20 ms frames in real time, never more than `lead_ms` of audio ahead of the wall clock.
+    Pacing is driven by the process-wide PlayoutClock; sends of one pacer run one at a time in a task the
+    clock starts only when the previous one finished."""
 
     def __init__(self, send: Callable[[bytes], Awaitable[None]], lead_ms: int = 200,
-                 on_late: Callable[[float], None] | None = None, late_ms: int = 40):
+                 on_late: Callable[[float], None] | None = None, late_ms: int = 40,
+                 clock: PlayoutClock | None = None):
         self._send = send
         self._on_late = on_late  # called with the lateness in seconds when a frame went out > late_ms late
         self._late = late_ms / 1000
         self._lead = lead_ms / 1000
-        self._queue: deque[bytes] = deque()
-        self._worker: asyncio.Task[None] | None = None
+        self._step = FRAME_MS / 1000
+        self._clock = clock
+        self._queue: deque[memoryview | bytes] = deque()
+        self._sender: asyncio.Task[None] | None = None
         self._play_end = 0.0  # loop time at which everything sent so far has finished playing
-        self._wake = asyncio.Event()
+        self._wake = asyncio.Event()  # set by stop()
+        self._idle = asyncio.Event()  # set while nothing is queued or being sent
+        self._idle.set()
 
     def play(self, pcm: bytes) -> None:
         self._queue.extend(frames(pcm))
         self._wake.clear()
-        if self._worker is None or self._worker.done():
-            self._worker = asyncio.get_running_loop().create_task(self._run())
+        self._idle.clear()
+        if self._clock is None:
+            self._clock = PlayoutClock.default()
+        self._clock.register(self)
 
-    async def _run(self) -> None:
-        loop = asyncio.get_running_loop()
-        step = FRAME_MS / 1000
-        while self._queue:
-            frame = self._queue.popleft()
-            now = loop.time()
-            if self._play_end < now:
-                self._play_end = now  # underrun: restart the playout clock
-            wait = self._play_end + step - self._lead - now
-            if wait > 0:
-                await asyncio.sleep(wait)
-            sched = now + max(wait, 0.0)  # when this frame was due out
-            self._play_end += step
-            await self._send(frame)
-            late = loop.time() - sched
+    def _sending(self) -> bool:
+        return self._sender is not None and not self._sender.done()
+
+    def _due(self, now: float) -> float:
+        """Loop time at which the head frame is due out."""
+        if self._play_end < now:
+            return now  # underrun: due at once
+        return self._play_end + self._step - self._lead
+
+    def _tick(self, now: float) -> None:
+        """Called by the clock for a registered pacer."""
+        if not self._queue:
+            if not self._sending():
+                self._finish()
+            return
+        if self._sending():
+            late = now - (self._play_end + self._step - self._lead)  # scheduled time, however far behind
             if self._on_late is not None and late > self._late:
-                self._on_late(late)
+                self._on_late(late)  # a missed tick: the previous send still runs, frames stay queued
+            return
+        if self._due(now) <= now:
+            loop = asyncio.get_running_loop()
+            self._sender = asyncio.Task(self._send_due(), loop=loop, name="playout-send", eager_start=True)
+
+    def _finish(self) -> None:
+        if self._clock is not None:
+            self._clock.unregister(self)
+        self._idle.set()
+
+    async def _send_due(self) -> None:
+        loop = asyncio.get_running_loop()
+        try:
+            while self._queue:
+                now = loop.time()
+                if self._play_end < now:
+                    self._play_end = now  # underrun: restart the playout clock
+                if self._play_end + self._step - self._lead - now > 0:
+                    break
+                frame = self._queue.popleft()
+                self._play_end += self._step
+                await self._send(bytes(frame))
+                late = loop.time() - now
+                if self._on_late is not None and late > self._late:
+                    self._on_late(late)
+        finally:
+            if not self._queue:
+                self._finish()
 
     def stop(self) -> None:
         self._queue.clear()
-        if self._worker is not None and not self._worker.done():
-            self._worker.cancel()
+        if self._sending():
+            self._sender.cancel()
         self._play_end = 0.0
         self._wake.set()
+        self._finish()
 
     async def aclose(self) -> None:
-        worker = self._worker
+        sender = self._sender
         self.stop()
-        if worker is not None and worker is not asyncio.current_task():
-            await asyncio.gather(worker, return_exceptions=True)
+        if sender is not None and sender is not asyncio.current_task():
+            await asyncio.gather(sender, return_exceptions=True)
 
     async def drained(self) -> None:
         """Returns when everything queued has been sent and played out, or when stop() is called."""
         loop = asyncio.get_running_loop()
         while not self._wake.is_set():
-            w = self._worker
-            if w is not None and not w.done():
-                woke = asyncio.ensure_future(self._wake.wait())
+            if not self._idle.is_set():
+                waiters = {asyncio.ensure_future(self._idle.wait()), asyncio.ensure_future(self._wake.wait())}
                 try:
-                    await asyncio.wait({w, woke}, return_when=asyncio.FIRST_COMPLETED)
+                    await asyncio.wait(waiters, return_when=asyncio.FIRST_COMPLETED)
                 finally:
-                    woke.cancel()
+                    for w in waiters:
+                        w.cancel()
                 continue
             rem = self._play_end - loop.time()
             if rem <= 0:

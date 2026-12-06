@@ -304,9 +304,13 @@ class CallContext:
         if len(data) != FRAME_BYTES:
             self.bad_frames += 1
         self._buf += data
-        while len(self._buf) >= FRAME_BYTES:
-            frame = bytes(self._buf[:FRAME_BYTES])
-            del self._buf[:FRAME_BYTES]
+        n = len(self._buf) - len(self._buf) % FRAME_BYTES
+        if n == 0:
+            return
+        with memoryview(self._buf) as view:
+            chunks = [bytes(view[i : i + FRAME_BYTES]) for i in range(0, n, FRAME_BYTES)]  # one copy per frame
+        del self._buf[:n]
+        for frame in chunks:
             await self.engine.feed_audio(frame)
 
 
