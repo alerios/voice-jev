@@ -112,7 +112,7 @@ def test_warm_covers_both_dialogues(tmp_path):
     inner = CountingTts()
     app = app_for(tmp_path, CachedTts(inner), tts_warm=True, dialogue_outbound="outbound_amd")
     out_prompts = static_prompts(load_dialogue("outbound_amd"))
-    assert "Outbound placeholder goodbye." in out_prompts
+    assert "Thank you, goodbye." in out_prompts and "This is the clinic, calling about your appointment." in out_prompts
     with TestClient(app) as c:
         wait_warm(c)
     assert set(out_prompts) <= set(inner.texts)

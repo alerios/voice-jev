@@ -587,3 +587,65 @@ nodes:
         load(sil % (", maxUtteranceMs: 1000", ""))
     with pytest.raises(dlg.DialogueError, match="maxUtteranceMs must be"):
         load(node.replace("reprompt: false", "maxUtteranceMs: 0") % "")
+
+
+async def _amd(tmp_path):
+    h = Harness(tmp_path, "outbound_amd")
+    await h.runner.start()
+    return h
+
+
+def _says(turn):
+    return " ".join(turn.say) if isinstance(turn.say, list) else str(turn.say)
+
+
+async def _screener_line(h):
+    assert "This is the clinic, calling about your appointment." in _says(h.turn)
+    await h.runner.on_result(TurnEnded(turnId=h.turn.turnId, action=None))
+
+
+async def test_amd_person_then_yes_books(tmp_path):
+    h = await _amd(tmp_path)
+    await h.say("person", 0.9)
+    assert "Shall I book it?" in _says(h.turn)
+    await h.say("yes", 0.95)
+    await h.runner.on_result(TurnEnded(turnId=h.turn.turnId, action=h.turn.action))
+    assert h.ended == ["booked"]
+
+
+async def test_amd_machine_leaves_voicemail(tmp_path):
+    h = await _amd(tmp_path)
+    await h.say("machine", 0.9)
+    assert h.turn.listen.mode == "silence"
+    await h.raw(source="silence")
+    assert "Please call us back to confirm" in _says(h.turn)
+    await h.runner.on_result(TurnEnded(turnId=h.turn.turnId, action=h.turn.action))
+    assert h.ended == ["voicemail_left"]
+
+
+async def test_amd_screener_then_screened(tmp_path):
+    h = await _amd(tmp_path)
+    await h.say("screener", 0.9)
+    await _screener_line(h)
+    assert "who2" in h.turn.listen.questions
+    await h.raw(source="noInput")
+    assert "Thank you, goodbye." in _says(h.turn)
+    await h.runner.on_result(TurnEnded(turnId=h.turn.turnId, action=h.turn.action))
+    assert h.ended == ["screened"]
+
+
+async def test_amd_screener_then_person(tmp_path):
+    h = await _amd(tmp_path)
+    await h.say("screener", 0.9)
+    await _screener_line(h)
+    await h.say("person", 0.9, qid="who2")
+    assert "Shall I book it?" in _says(h.turn)
+
+
+async def test_amd_low_confidence_unknown(tmp_path):
+    h = await _amd(tmp_path)
+    await h.say("person", 0.5)
+    assert h.turn.action.name == "end_call"
+    assert not _says(h.turn).strip()
+    await h.runner.on_result(TurnEnded(turnId=h.turn.turnId, action=h.turn.action))
+    assert h.ended == ["unknown_answer"]
