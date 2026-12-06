@@ -1,6 +1,30 @@
-# voice-jev
+<p align="center">
+  <img src="docs/assets/banner.svg" alt="voice-jev: caller audio goes to an audio decision model, which returns a probability per option" width="860">
+</p>
 
-**Phone conversations driven by audio decision models instead of a realtime speech LLM.**
+<p align="center">
+  <b>Phone conversations driven by audio decision models instead of a realtime speech LLM.</b>
+</p>
+
+<p align="center">
+  <a href="LICENSE"><img alt="License: Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-blue"></a>
+  <img alt="Python 3.12" src="https://img.shields.io/badge/python-3.12-3776ab?logo=python&logoColor=white">
+  <img alt="FastAPI" src="https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white">
+  <img alt="uv" src="https://img.shields.io/badge/uv-managed-de5fe9?logo=uv&logoColor=white">
+  <img alt="6 decision providers" src="https://img.shields.io/badge/decision%20providers-6-b4531a">
+  <a href="https://alerios.github.io/media-engine/demo/"><img alt="Phone-call demo" src="https://img.shields.io/badge/demo-phone%20calls-0b7285"></a>
+</p>
+
+<p align="center">
+  <a href="#results-accuracy-vs-speed">Benchmark</a> ·
+  <a href="#demo">Demo</a> ·
+  <a href="#phone-calls">Phone calls</a> ·
+  <a href="#architecture">Architecture</a> ·
+  <a href="#quick-start">Quick start</a> ·
+  <a href="https://github.com/alerios/media-engine">media-engine</a>
+</p>
+
+---
 
 Realtime speech-to-speech models sound natural, but they cost too much to run on
 every call minute, and most of what a scripted phone flow needs is a closed
@@ -25,8 +49,8 @@ asks the decision model a few closed questions and branches on the answer.
 | [Decision Engine](engine/) | **Working.** `POST /v1/decide`, six providers, 88 unit tests, verified live against Gemini Decision 1, Cloudflare Clef-omni (API and self-hosted), DuplexJev, Decagon Decibel and shlv/AudioJev |
 | [Smoke benchmark](docs/bench/) | **Done:** 5 models (6 setups) × 6 phone clips (below). Full bench (calibration, coverage, cost per provider) planned |
 | [Disposable AWS GPU](infra/aws-gpu/) | **Working.** Self-hosts Decibel, Clef-omni or AudioJev on one GPU with three automatic off-switches |
-| Media bridge vendor (streams call audio, voice activity detection, barge-in, TTS playback) | Planned |
-| Dialogue runtime (state machine, question sets per turn, call logs) | Planned |
+| [voice-app](voice-app/) | **Working.** The call app: speaks the call-app protocol (jambonz-compatible), detects turns with Silero VAD, handles barge-in, plays TTS prompts (Gemini or Cloudflare), runs scripted dialogues and writes a log per call |
+| Phone calls end to end | **Working** with [media-engine](https://github.com/alerios/media-engine): three recorded calls with a real Gemini decision and Cloudflare TTS ([demo](https://alerios.github.io/media-engine/demo/)) |
 
 ## Results: accuracy vs speed
 
@@ -71,59 +95,60 @@ Live calls to Cloudflare Clef-omni through the engine's HTTP API:
 Full video: [docs/demo/voice-jev-demo.mp4](docs/demo/voice-jev-demo.mp4). Re-record with
 [docs/demo/record_demo.py](docs/demo/record_demo.py). The clips are in [data/clips/](data/clips/); spoken personal data (a phone number in one voicemail greeting) is silenced.
 
+## Phone calls
+
+voice-app answers real SIP calls through [media-engine](https://github.com/alerios/media-engine), an open-source SIP
+media server in Rust. The [phone-call demo](https://alerios.github.io/media-engine/demo/) has three recorded calls to the
+booking assistant: each caller hears *"So Friday at 2pm. Shall I book it?"*, Gemini decides from the audio, and the call
+is booked or transferred to a person. It shows the call videos, stereo audio, decision probabilities and SIP ladders.
+
 ## Architecture
 
 ```mermaid
 flowchart LR
-  caller((Caller)) <-->|call audio| gw[Telephony / media gateway]
-  gw <-->|PCM over WebSocket| br[Media bridge<br/>decider vendor<br/>VAD · barge-in · playback]
-  br -->|end of turn: clip + questions| rt[Dialogue runtime<br/>state machine]
-  rt -->|POST /v1/decide| en[Decision Engine]
+  caller((Caller)) <-->|SIP · RTP| me[media-engine<br/>SIP media server]
+  me <-->|call-app protocol + L16 audio<br/>WebSocket| va[voice-app<br/>VAD · barge-in · dialogue]
+  va -->|end of turn: clip + questions| en[Decision Engine]
   en --> p1[Cloud decision APIs<br/>Gemini Decision 1 · Clef-omni]
   en --> p2[Hugging Face Space<br/>DuplexJev]
   en --> p3[Self-hosted on an AWS GPU<br/>Decibel · Clef-omni, via http_generic]
-  rt -->|next prompt text| br
-  br -->|text| tts[External TTS]
-  tts -->|audio| br
+  va -->|next prompt text| tts[External TTS]
+  tts -->|audio| va
   bench[Bench] -->|POST /v1/decide| en
 ```
 
 - **Decision Engine** (Python, FastAPI). The only component that knows any vendor. One endpoint for every consumer, profiles to switch vendors, shared type emulation and normalisation. See [engine/README.md](engine/README.md).
-- **Media bridge** (planned). A vendor plug-in for a realtime media bridge that sits between the telephony gateway and the AI side. It replaces the speech-to-speech model:
+- **voice-app** (Python). The call app, in place of a speech-to-speech model. See [voice-app/README.md](voice-app/README.md):
   - detects the end of the caller's turn with voice activity detection;
-  - hands the clip to the runtime;
-  - plays the next prompt through the external TTS;
-  - stops playback when the caller barges in.
-- **Dialogue runtime** (planned). Owns the conversation:
-  - keeps each call's state;
-  - asks the questions that belong to the current turn;
-  - applies thresholds to the probabilities;
-  - chooses the next prompt;
+  - asks the Decision Engine the questions that belong to the current turn;
+  - applies thresholds to the probabilities and chooses the next prompt;
+  - plays prompts through the external TTS and stops them when the caller barges in;
   - writes a log for every call.
-- **Bench** (planned). Runs the same question sets the runtime sends against every provider. It reports accuracy, coverage at a target precision, calibration, latency and cost.
+- **media-engine** ([separate repo](https://github.com/alerios/media-engine), Rust). Answers the SIP call and streams its audio to voice-app.
+- **Bench** (smoke test done, full bench planned). Runs the same question sets voice-app sends against every provider. It reports accuracy, coverage at a target precision, calibration, latency and cost.
 
 ### One listening turn
 
 ```mermaid
 sequenceDiagram
   participant C as Caller
-  participant B as Media bridge
-  participant R as Runtime
+  participant B as media-engine
+  participant R as voice-app
   participant E as Decision Engine
   participant V as Decision model
   participant T as TTS
-  C->>B: speech
-  B->>B: VAD detects end of turn
-  B->>R: turn ended (clip)
+  C->>B: speech (RTP)
+  B->>R: audio (WebSocket, 16 kHz)
+  R->>R: VAD detects end of turn
   R->>E: POST /v1/decide (clip + questions for this turn)
   E->>V: vendor request (16 kHz WAV)
   V-->>E: probabilities
   E-->>R: normalised answers
   R->>R: thresholds → branch
-  R->>B: say(next prompt)
-  B->>T: text
-  T-->>B: audio
-  B-->>C: prompt audio (killed on barge-in)
+  R->>T: next prompt text
+  T-->>R: audio
+  R->>B: prompt audio (killAudio on barge-in)
+  B-->>C: prompt audio (RTP)
 ```
 
 ## Decision models
@@ -182,6 +207,7 @@ sequenceDiagram
 
 ```
 engine/          Decision Engine: API, providers, profiles.yaml, questions/, tests
+voice-app/       call app for media-engine: VAD, turns, dialogues, TTS, call logs
 docs/demo/       recorded demo (cast, GIF, MP4) and the script that records it
 docs/bench/      smoke-benchmark results (CSV, summary) and the chart script
 data/clips/      the six test clips (spoken personal data silenced)
