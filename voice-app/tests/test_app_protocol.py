@@ -399,7 +399,7 @@ def test_oversized_media_frame_closes_1009(tmp_path):
         tok = token_of(new_session(ws))
         with c.websocket_connect(f"/media/{tok}") as m:
             m.send_text("{}")
-            m.send_bytes(b"\x00" * (64 * 1024 + 1))
+            m.send_bytes(b"\x00" * ((1 << 20) + 1))
             deadline = time.monotonic() + 5
             code = None
             while time.monotonic() < deadline:
