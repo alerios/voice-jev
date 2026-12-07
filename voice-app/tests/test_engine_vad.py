@@ -190,6 +190,47 @@ async def test_silence_mode_max_wait(h):
     assert asyncio.get_running_loop().time() - t0 < 0.6
 
 
+async def test_stale_speech_start_does_not_stall_turn(h):
+    await h.engine.start(turn())
+    await h.vad("speechStart", ms=0)  # stale: its segment was dropped by the engine, no speechEnd
+    await h.vad("speechStart", ms=0)
+    await h.vad("speechEnd", reason="silence", ms=900, durationMs=900, bytes=len(CLIP))
+    await h.engine.on_utterance(CLIP)
+    assert (await h.wait()).source == "voice"
+    assert h.decide.calls == [CLIP]
+
+
+async def test_dropped_clip_keeps_turn_listening(h):
+    await h.engine.start(turn(noInputTimeoutMs=300))
+    await h.vad("speechStart", ms=0)
+    h.engine.on_clip_dropped()
+    await h.vad("speechStart", ms=0)
+    await h.vad("speechEnd", reason="silence", ms=900, durationMs=900, bytes=len(CLIP))
+    await h.engine.on_utterance(CLIP)
+    assert (await h.wait()).source == "voice"
+    # and with no further speech the no-input timer fires
+    h2 = H()
+    try:
+        await h2.engine.start(turn(noInputTimeoutMs=200))
+        await h2.vad("speechStart", ms=0)  # cancels no-input
+        h2.engine.on_clip_dropped()
+        assert (await h2.wait()).source == "noInput"
+    finally:
+        await h2.engine.close()
+
+
+async def test_silence_watch_stops_after_dtmf(h):
+    await h.engine.start(Turn(turnId="t1", listen=Listen(mode="silence", silenceMs=5000, maxWaitMs=5000,
+                                                         dtmfMap={"1": ["slot", "a"]})))
+    await settle()
+    run = h.engine._run
+    await h.engine.feed_dtmf("1")
+    assert (await h.wait()).source == "dtmf"
+    await asyncio.sleep(0.1)
+    assert run.noinput_task is None or run.noinput_task.done()
+    assert len(h.results) == 1
+
+
 # ---- app level -----------------------------------------------------------------------------
 
 def _ctx(metrics=None):
@@ -200,7 +241,7 @@ def _ctx(metrics=None):
     async def on_utt(pcm):
         got.append(pcm)
 
-    ctx.engine = SimpleNamespace(on_utterance=on_utt, on_vad_event=lambda ev: asyncio.sleep(0))
+    ctx.engine = SimpleNamespace(on_clip_dropped=lambda: None, on_utterance=on_utt, on_vad_event=lambda ev: asyncio.sleep(0))
     ctx.engine_vad = True
     return ctx, got
 

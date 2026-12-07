@@ -412,6 +412,8 @@ class TurnEngine:
         t0 = run.listen_t0
         while True:
             await asyncio.sleep(0.05)
+            if run.finished or run.finalized:
+                return
             now = loop.time()
             ref = t0 if run.last_voiced is None else max(t0, run.last_voiced)
             if now - ref >= listen.silenceMs / 1000 or now - t0 >= listen.maxWaitMs / 1000:
@@ -442,8 +444,7 @@ class TurnEngine:
                 run.last_voiced = asyncio.get_running_loop().time()
             return
         if typ == "speechStart":
-            if run.cap is not None:
-                return
+            # the engine has one open segment: a start always (re)starts it, replacing stale capture state
             run.cap = bytearray()  # marker: speech began (the clip arrives with speechEnd)
             run.pending = run.playing
             if run.noinput_task is not None:
@@ -453,6 +454,20 @@ class TurnEngine:
             if (run.pending and run.playing and run.turn.bargeIn and isinstance(ms, (int, float))
                     and ms >= self._barge_ms):
                 await self._barge(run)
+
+    def on_clip_dropped(self) -> None:
+        """Engine-VAD mode: the app dropped a clip (wrong length or no matching speechEnd). Forget the capture
+        so the turn keeps listening, and re-arm the no-input timer if nothing is captured and we are listening."""
+        run = self._run
+        if self._closed or run is None or run.turn.listen is None or run.finished or run.finalized:
+            return
+        if run.turn.listen.mode == "silence":
+            return
+        run.cap, run.pending = None, False
+        if not run.playing:
+            if run.noinput_task is not None:
+                run.noinput_task.cancel()
+            run.noinput_task = self._spawn(run, self._noinput(run))
 
     async def on_utterance(self, pcm: bytes) -> None:
         """Engine-VAD mode: the binary clip that follows a speechEnd."""

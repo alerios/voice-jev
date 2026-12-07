@@ -321,6 +321,7 @@ class CallContext:
             expected, self.expect_utterance = self.expect_utterance, None
             if expected is None or expected != len(data):
                 self.bad_frames += 1
+                self.engine.on_clip_dropped()
                 return
             if self.registry.metrics is not None:
                 self.registry.metrics.inc("voiceapp_utterances_total")
