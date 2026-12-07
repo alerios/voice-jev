@@ -2,11 +2,14 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 import weakref
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from .turns import Pacer
+
+log = logging.getLogger(__name__)
 
 _DEFAULTS: weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, PlayoutClock] = weakref.WeakKeyDictionary()
 
@@ -34,10 +37,18 @@ class PlayoutClock:
         self._pacers.add(p)
         if self._task is None or self._task.done():
             self._task = loop.create_task(self._run(), name="playout-clock")
-        p._tick(loop.time())  # first frames go out now, not at the next grid point
+        self._tick_one(p, loop.time())  # first frames go out now, not at the next grid point
 
     def unregister(self, p: Pacer) -> None:
         self._pacers.discard(p)
+
+    def _tick_one(self, p: Pacer, now: float) -> None:
+        try:
+            p._tick(now)
+        except Exception as e:  # one broken pacer must not stop everyone else's audio
+            log.warning("playout tick failed (%s); dropping that pacer", type(e).__name__)
+            self._pacers.discard(p)
+            p.stop()
 
     async def _run(self) -> None:
         loop = asyncio.get_running_loop()
@@ -45,7 +56,7 @@ class PlayoutClock:
         while self._pacers:
             now = loop.time()
             for p in list(self._pacers):
-                p._tick(now)
+                self._tick_one(p, now)
             nxt += self._step
             now = loop.time()
             if nxt < now - self._step:
@@ -54,6 +65,8 @@ class PlayoutClock:
 
     async def aclose(self) -> None:
         task, self._task = self._task, None
+        for p in list(self._pacers):
+            p.stop()  # releases anyone waiting in drained()
         self._pacers.clear()
         if task is not None and not task.done():
             task.cancel()

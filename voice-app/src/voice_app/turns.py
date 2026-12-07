@@ -89,11 +89,14 @@ class Pacer:
         self._queue: deque[memoryview | bytes] = deque()
         self._sender: asyncio.Task[None] | None = None
         self._play_end = 0.0  # loop time at which everything sent so far has finished playing
+        self._anchor = 0.0  # earliest time the head frame could have gone out (see _send_due)
         self._wake = asyncio.Event()  # set by stop()
         self._idle = asyncio.Event()  # set while nothing is queued or being sent
         self._idle.set()
 
     def play(self, pcm: bytes) -> None:
+        if not self._queue and not self._sending():
+            self._anchor = asyncio.get_running_loop().time()  # fresh start: nothing was due before now
         self._queue.extend(frames(pcm))
         self._wake.clear()
         self._idle.clear()
@@ -104,11 +107,9 @@ class Pacer:
     def _sending(self) -> bool:
         return self._sender is not None and not self._sender.done()
 
-    def _due(self, now: float) -> float:
-        """Loop time at which the head frame is due out."""
-        if self._play_end < now:
-            return now  # underrun: due at once
-        return self._play_end + self._step - self._lead
+    def _ready(self, now: float) -> bool:
+        """The head frame may go out: it is within `lead` of the audio already sent (or the clock restarts)."""
+        return self._play_end < now or self._play_end + self._step - self._lead <= now
 
     def _tick(self, now: float) -> None:
         """Called by the clock for a registered pacer."""
@@ -116,12 +117,7 @@ class Pacer:
             if not self._sending():
                 self._finish()
             return
-        if self._sending():
-            late = now - (self._play_end + self._step - self._lead)  # scheduled time, however far behind
-            if self._on_late is not None and late > self._late:
-                self._on_late(late)  # a missed tick: the previous send still runs, frames stay queued
-            return
-        if self._due(now) <= now:
+        if not self._sending() and self._ready(now):
             loop = asyncio.get_running_loop()
             self._sender = asyncio.Task(self._send_due(), loop=loop, name="playout-send", eager_start=True)
 
@@ -135,6 +131,9 @@ class Pacer:
         try:
             while self._queue:
                 now = loop.time()
+                # due time of this frame; `_anchor` is the earliest it could have gone out (start of play,
+                # or the end of the previous send inside a burst), so the initial lead window is not "late"
+                due = max(self._play_end + self._step - self._lead, self._anchor)
                 if self._play_end < now:
                     self._play_end = now  # underrun: restart the playout clock
                 if self._play_end + self._step - self._lead - now > 0:
@@ -142,17 +141,27 @@ class Pacer:
                 frame = self._queue.popleft()
                 self._play_end += self._step
                 await self._send(bytes(frame))
-                late = loop.time() - now
-                if self._on_late is not None and late > self._late:
-                    self._on_late(late)
+                done = loop.time()
+                if self._on_late is not None and done - due > self._late:
+                    self._on_late(done - due)
+                if self._play_end + self._step - self._lead <= self._anchor + self._step:
+                    self._anchor = done  # still inside the lead burst: the next frame is due once this one is out
+        except asyncio.CancelledError:
+            raise
+        except Exception as e:  # a failing send (closed socket) or callback: drop the audio, stop this pacer
+            log.warning("playout send failed (%s); stopping this pacer", type(e).__name__)
+            self._queue.clear()
+            self._play_end = 0.0
+            self._wake.set()
         finally:
             if not self._queue:
                 self._finish()
 
     def stop(self) -> None:
         self._queue.clear()
-        if self._sending():
-            self._sender.cancel()
+        sender, self._sender = self._sender, None  # a cancelling sender must not count as "sending"
+        if sender is not None and not sender.done() and sender is not asyncio.current_task():
+            sender.cancel()
         self._play_end = 0.0
         self._wake.set()
         self._finish()
