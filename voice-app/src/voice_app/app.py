@@ -37,7 +37,7 @@ log = logging.getLogger("voice_app.app")
 MODEL = Path(__file__).resolve().parents[2] / "models" / "silero_vad.onnx"
 SUBPROTOCOL = "ws.jambonz.org"
 _DIALOGUE_NAME = re.compile(r"[A-Za-z0-9_]+")
-MAX_MEDIA_BYTES = 64 * 1024  # a 20 ms frame is 640 bytes
+MAX_MEDIA_BYTES = 1 << 20  # a 20 ms frame is 640 bytes; an engine-VAD utterance (30 s max) is 960 KB
 MAX_APP_TEXT = 256 * 1024
 TRANSFER_TIMEOUT_S = 5.0
 TRANSFER_ATTEMPTS = 3  # the first POST plus up to 2 retries, only after an ambiguous outcome
@@ -140,6 +140,10 @@ class WsMedia:
         if self.ws is not None and not self.closed:
             await self.ws.send_text('{"type":"killAudio"}')
 
+    async def send_text(self, obj: dict) -> None:
+        if self.ws is not None and not self.closed:
+            await self.ws.send_text(json.dumps(obj, separators=(",", ":")))
+
     async def close(self, code: int = 1000) -> None:
         if self.ws is None or self.closed:
             return
@@ -165,6 +169,8 @@ class CallContext:
         self.end_reason: str | None = None
         self.started = False
         self.bad_frames = 0
+        self.engine_vad = False  # the engine offered VAD on this call (first metadata frame)
+        self.expect_utterance: int | None = None  # bytes of the utterance that must follow a speechEnd
         self.settings: Settings | None = None  # set by session:new; read for the transfer webhook
         self.sip_headers: dict = {}  # session:new data.sip.headers
         self.transferred = False
@@ -297,10 +303,29 @@ class CallContext:
             self.vad_slot.release()
         await self.media.close(1000)
 
+    async def on_vad_event(self, ev: dict) -> None:
+        if ev.get("type") == "speechEnd":
+            b = ev.get("bytes")
+            self.expect_utterance = b if isinstance(b, int) and not isinstance(b, bool) and b >= 0 else None
+        else:
+            self.expect_utterance = None
+        if not self.transferred:
+            await self.engine.on_vad_event(ev)
+
     async def feed_media(self, data: bytes) -> None:
-        """Re-chunk to exact 640-byte frames; counts frames of any other size."""
+        """Re-chunk to exact 640-byte frames; counts frames of any other size. With engine VAD a binary
+        message is an utterance: accepted only right after a speechEnd whose `bytes` equals its length."""
         if self.transferred:
             return  # transferred: the dialogue is over, just keep the stream open
+        if self.engine_vad:
+            expected, self.expect_utterance = self.expect_utterance, None
+            if expected is None or expected != len(data):
+                self.bad_frames += 1
+                return
+            if self.registry.metrics is not None:
+                self.registry.metrics.inc("voiceapp_utterances_total")
+            await self.engine.on_utterance(data)
+            return
         if len(data) != FRAME_BYTES:
             self.bad_frames += 1
         self._buf += data
@@ -489,6 +514,7 @@ def create_app(settings: Settings | None = None, deps: Deps | None = None) -> Fa
         ctx.engine = TurnEngine(
             ctx.media, app.state.tts, app.state.decide, detector, settings.tts_voice,
             on_result=lambda r: ctx.runner.on_result(r), metrics=metrics,
+            vad_trailing_ms=settings.vad_trailing_ms,
         )
         ctx.media.on_first_audio = lambda ms: ctx.log.set(first_prompt_ms=ms)
         caller = data.get("from") if isinstance(data.get("from"), str) else ""
@@ -505,12 +531,16 @@ def create_app(settings: Settings | None = None, deps: Deps | None = None) -> Fa
         return ctx
 
     def listen_action(token: str) -> dict:
+        vad: dict = {"enabled": True, "progressMs": settings.engine_vad_progress_ms}
+        if settings.vad_trailing_ms is not None:  # else omitted: the engine keeps all of the ending silence
+            vad["trailingMs"] = settings.vad_trailing_ms
         return {
             "verb": "listen",
             "url": f"{settings.public_ws_base}/media/{token}",
             "sampleRate": 16000,
             "mixType": "mono",
-            "bidirectionalAudio": {"enabled": True, "streaming": True, "sampleRate": 16000},
+            "bidirectionalAudio": {"enabled": True, "streaming": True, "sampleRate": 16000, "maxBufferMs": 60000},
+            "vad": vad,
             "passDtmf": True,
             "actionHook": "voicejev",
         }
@@ -605,10 +635,20 @@ def create_app(settings: Settings | None = None, deps: Deps | None = None) -> Fa
                             ctx.started = True
                             if ctx.timer is not None:
                                 ctx.timer.cancel()
+                            caps = _json(msg["text"]).get("capabilities")
+                            if isinstance(caps, dict) and caps.get("vad") is True:
+                                ctx.engine_vad = True
+                                ctx.engine.engine_vad = True
+                                metrics.inc("voiceapp_engine_vad_calls_total")
                             ctx.pump = asyncio.get_running_loop().create_task(ctx._pump())
                             await ctx.runner.start()
                         else:
                             ev = _json(msg["text"])
+                            if ctx.engine_vad:
+                                if ev.get("event") == "vad":
+                                    await ctx.on_vad_event(ev)
+                                else:
+                                    ctx.expect_utterance = None
                             if ev.get("event") == "dtmf" and isinstance(ev.get("dtmf"), str):
                                 await ctx.engine.feed_dtmf(ev["dtmf"])
                 except Exception:

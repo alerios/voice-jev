@@ -131,8 +131,9 @@ def _worker(k: int, settings: Settings, parent_pid: int) -> None:
     )
     # create_app installs the media-token redaction filter on the uvicorn loggers; uvicorn's default log config only
     # sets handlers/levels there, it does not remove filters.
+    # ws_max_size: a 30 s engine-VAD utterance is 960 KB
     config = uvicorn.Config(
-        create_app(settings), lifespan="on", ws_max_size=65536,
+        create_app(settings), lifespan="on", ws_max_size=1 << 20,
         log_level=os.environ.get("LOG_LEVEL", "info").lower())
     server = AppPortLastServer(config, settings.bind_host, settings.port)
     try:

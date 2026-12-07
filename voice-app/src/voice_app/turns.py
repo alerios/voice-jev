@@ -70,6 +70,7 @@ class TurnEnded(BaseModel):
 class MediaPort(Protocol):
     async def send_audio(self, frame: bytes) -> None: ...
     async def kill_audio(self) -> None: ...
+    async def send_text(self, obj: dict) -> None: ...
 
 
 class Pacer:
@@ -209,6 +210,7 @@ class _Run:
         self.finalized = False  # capture closed or DTMF decided: no more audio is used
         self.finished = False  # a result was reported (or is being reported)
         self.retired = False  # replaced or closed: a queued result for this run is stale
+        self.last_voiced: float | None = None  # engine-VAD silence mode: loop time of the last voiced event
         self.listen_t0: float | None = None  # silence mode: detector audio time when listening began
         self.tts_chars = sum(len(s) for s in turn.say)
 
@@ -232,11 +234,15 @@ class TurnEngine:
         barge_in_min_ms: int = 250,
         lead_ms: int = 200,
         metrics=None,
+        engine_vad: bool = False,
+        vad_trailing_ms: int | None = None,
     ):
         self._media, self._tts, self._decide, self._det = media, tts, decide, detector
         self._voice, self._on_result = voice, on_result
         self._barge_ms = barge_in_min_ms
         self._metrics = metrics
+        self.engine_vad = engine_vad  # the engine does the VAD: on_vad_event/on_utterance instead of feed_audio
+        self._vad_trailing_ms = vad_trailing_ms
         self._pacer = Pacer(
             media.send_audio, lead_ms,
             on_late=(lambda _l: metrics.inc("voiceapp_media_frames_late_total")) if metrics is not None else None,
@@ -255,9 +261,14 @@ class TurnEngine:
         await self._retire(kill=True)
         run = _Run(turn)
         self._run = run
-        self._det.reset()
-        self._det.end_silence_ms = (turn.listen.endSilenceMs if turn.listen and turn.listen.endSilenceMs
-                                    else self._det.default_end_silence_ms)
+        if self.engine_vad:
+            await self._vad_turn_start(run)
+            if self._run is not run:
+                return
+        else:
+            self._det.reset()
+            self._det.end_silence_ms = (turn.listen.endSilenceMs if turn.listen and turn.listen.endSilenceMs
+                                        else self._det.default_end_silence_ms)
         run.speak_task = self._spawn(run, self._speak(run))
 
     async def close(self) -> None:
@@ -317,6 +328,28 @@ class TurnEngine:
             except Exception:
                 log.exception("on_result failed for turn %s", run.turn.turnId)
 
+    async def _vad_send(self, obj: dict) -> None:
+        try:
+            await self._media.send_text(obj)
+        except Exception:
+            log.exception("vad control send failed")
+
+    async def _vad_turn_start(self, run: _Run) -> None:
+        """Reset and re-arm the engine VAD with this turn's parameters (no listen: just reset and disarm)."""
+        listen = run.turn.listen
+        if listen is None:
+            await self._vad_send({"type": "vad", "reset": True, "armed": False})
+            return
+        if listen.mode == "window":
+            end, mx = 0, listen.windowMs
+        elif listen.mode == "utterance":
+            end, mx = listen.endSilenceMs or self._det.default_end_silence_ms, listen.maxUtteranceMs
+        else:
+            end, mx = self._det.default_end_silence_ms, listen.maxUtteranceMs
+        trailing = end if self._vad_trailing_ms is None else min(self._vad_trailing_ms, end)  # engine: T <= E
+        await self._vad_send({"type": "vad", "reset": True, "armed": True, "endSilenceMs": end,
+                              "maxUtteranceMs": mx, "trailingMs": trailing})
+
     async def _kill(self) -> None:
         try:
             await self._media.kill_audio()
@@ -359,6 +392,9 @@ class TurnEngine:
             self._emit(run, TurnEnded(turnId=turn.turnId, action=turn.action))
         elif tts_error is not None:
             self._emit(run, self._decision(run, "error", error=tts_error))
+        elif turn.listen.mode == "silence" and self.engine_vad:
+            run.listen_t0 = asyncio.get_running_loop().time()
+            run.noinput_task = self._spawn(run, self._silence_watch(run))
         elif turn.listen.mode == "silence":
             run.listen_t0 = self._det.t_ms
             # wall-clock backstop for when caller frames stop arriving (DTX, dropped RTP)
@@ -367,6 +403,21 @@ class TurnEngine:
             run.pending = False  # the caller was already speaking when the prompt ended
         else:
             run.noinput_task = self._spawn(run, self._noinput(run))
+
+    async def _silence_watch(self, run: _Run) -> None:
+        """Engine-VAD silence mode on the app's clock, polled every 50 ms: ends silenceMs after the later of
+        the listen start and the last voiced event, or at maxWaitMs."""
+        loop = asyncio.get_running_loop()
+        listen = run.turn.listen
+        t0 = run.listen_t0
+        while True:
+            await asyncio.sleep(0.05)
+            now = loop.time()
+            ref = t0 if run.last_voiced is None else max(t0, run.last_voiced)
+            if now - ref >= listen.silenceMs / 1000 or now - t0 >= listen.maxWaitMs / 1000:
+                run.finalized = True
+                self._emit(run, self._decision(run, "silence"))
+                return
 
     async def _silence_backstop(self, run: _Run) -> None:
         await asyncio.sleep(run.turn.listen.maxWaitMs / 1000 + 0.5)
@@ -379,6 +430,43 @@ class TurnEngine:
             self._emit(run, self._decision(run, "noInput"))
 
     # ---- caller audio ----------------------------------------------------------------------
+
+    async def on_vad_event(self, ev: dict) -> None:
+        """Engine-VAD mode: a `{"event":"vad",...}` text event from the media socket."""
+        run = self._run
+        if self._closed or run is None or run.turn.listen is None or run.finished or run.finalized:
+            return
+        typ = ev.get("type")
+        if run.turn.listen.mode == "silence":
+            if typ in ("speechStart", "speaking"):
+                run.last_voiced = asyncio.get_running_loop().time()
+            return
+        if typ == "speechStart":
+            if run.cap is not None:
+                return
+            run.cap = bytearray()  # marker: speech began (the clip arrives with speechEnd)
+            run.pending = run.playing
+            if run.noinput_task is not None:
+                run.noinput_task.cancel()
+        elif typ == "speaking":
+            ms = ev.get("ms")
+            if (run.pending and run.playing and run.turn.bargeIn and isinstance(ms, (int, float))
+                    and ms >= self._barge_ms):
+                await self._barge(run)
+
+    async def on_utterance(self, pcm: bytes) -> None:
+        """Engine-VAD mode: the binary clip that follows a speechEnd."""
+        run = self._run
+        if self._closed or run is None or run.turn.listen is None or run.finished or run.finalized:
+            return
+        if run.turn.listen.mode == "silence" or run.cap is None:
+            return  # no clip is used in silence mode; a clip without a speechStart in this turn is stale
+        if run.pending:
+            run.cap, run.pending = None, False  # talk over a prompt that did not barge in: not an answer
+            return  # the engine stays armed
+        run.finalized = True
+        await self._vad_send({"type": "vad", "armed": False})
+        self._finalize(run, pcm)
 
     async def feed_audio(self, frame: bytes) -> None:
         run = self._run

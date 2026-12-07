@@ -21,6 +21,8 @@ _SPEC = {
     "voiceapp_vad_batches_total": ("counter", "Batched Silero ONNX runs", None, ()),
     "voiceapp_vad_chunks_total": ("counter", "32 ms chunks scored by the batched VAD", None, ()),
     "voiceapp_vad_errors_total": ("counter", "Batched VAD ONNX runs that failed (chunks scored 0.0)", None, ()),
+    "voiceapp_engine_vad_calls_total": ("counter", "Calls whose engine offered VAD (engine VAD path used)", None, ()),
+    "voiceapp_utterances_total": ("counter", "Utterances received from the engine VAD", None, ()),
     "voiceapp_tts_warm_done": ("gauge", "1 once TTS warm-up finished (or is disabled)", None, ()),
 }
 

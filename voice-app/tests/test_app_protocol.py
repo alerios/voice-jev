@@ -82,7 +82,8 @@ def test_session_new_acks_listen_16k(tmp_path):
         assert ack["type"] == "ack" and ack["msgid"] == "m1"
         a = ack["data"][0]
         assert a["verb"] == "listen" and a["sampleRate"] == 16000 and a["mixType"] == "mono"
-        assert a["bidirectionalAudio"] == {"enabled": True, "streaming": True, "sampleRate": 16000}
+        assert a["bidirectionalAudio"] == {"enabled": True, "streaming": True, "sampleRate": 16000, "maxBufferMs": 60000}
+        assert a["vad"]["enabled"] is True
         assert a["passDtmf"] is True and a["actionHook"] == "voicejev"
         assert a["url"].startswith("ws://localhost:8100/media/") and len(token_of(ack)) >= 20
 

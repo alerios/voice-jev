@@ -46,6 +46,10 @@ class Settings:
     media_port_base: int = 8200
     bind_host: str = "127.0.0.1"
     tts_warm_delay_s: float = 0.0  # warm-up start delay (the launcher staggers workers by k * 2 s)
+    # Engine VAD (used when the engine offers it): how much ending silence stays in the clip (None = all, i.e. the
+    # per-turn endSilenceMs; the listen block then omits trailingMs) and the interval of `speaking` events.
+    vad_trailing_ms: int | None = None
+    engine_vad_progress_ms: int = 64
 
     def __post_init__(self) -> None:
         try:
@@ -69,6 +73,8 @@ class Settings:
             media_port_base=int((e.get("MEDIA_PORT_BASE") or "").strip() or d.media_port_base),
             bind_host=(e.get("BIND_HOST") or "").strip() or d.bind_host,
             tts_warm_delay_s=float((e.get("TTS_WARM_DELAY_S") or "").strip() or d.tts_warm_delay_s),
+            vad_trailing_ms=int(t) if (t := (e.get("VAD_TRAILING_MS") or "").strip()) else d.vad_trailing_ms,
+            engine_vad_progress_ms=int((e.get("ENGINE_VAD_PROGRESS_MS") or "").strip() or d.engine_vad_progress_ms),
             decision_profile=e.get("DECISION_PROFILE") or d.decision_profile,
             decision_engine_url=e.get("DECISION_ENGINE_URL") or d.decision_engine_url,
             tts_provider=provider,
