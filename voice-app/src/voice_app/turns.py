@@ -210,6 +210,7 @@ class _Run:
         self.finalized = False  # capture closed or DTMF decided: no more audio is used
         self.finished = False  # a result was reported (or is being reported)
         self.retired = False  # replaced or closed: a queued result for this run is stale
+        self.watchdog: asyncio.Task | None = None  # engine-VAD: fires if a speechStart never gets its speechEnd
         self.last_voiced: float | None = None  # engine-VAD silence mode: loop time of the last voiced event
         self.listen_t0: float | None = None  # silence mode: detector audio time when listening began
         self.tts_chars = sum(len(s) for s in turn.say)
@@ -449,11 +450,37 @@ class TurnEngine:
             run.pending = run.playing
             if run.noinput_task is not None:
                 run.noinput_task.cancel()
+            self._arm_speech_watchdog(run)
+        elif typ == "speechEnd":
+            self._cancel_watchdog(run)
         elif typ == "speaking":
             ms = ev.get("ms")
             if (run.pending and run.playing and run.turn.bargeIn and isinstance(ms, (int, float))
                     and ms >= self._barge_ms):
                 await self._barge(run)
+
+    def _arm_speech_watchdog(self, run: _Run) -> None:
+        """A speechStart must get its speechEnd within M + E + 1 s (the engine dropped the segment otherwise)."""
+        self._cancel_watchdog(run)
+        listen = run.turn.listen
+        if listen.mode == "window":
+            m, e = listen.windowMs, 0
+        else:
+            m, e = listen.maxUtteranceMs, listen.endSilenceMs or self._det.default_end_silence_ms
+        run.watchdog = self._spawn(run, self._speech_watchdog(run, (m + e + 1000) / 1000))
+
+    @staticmethod
+    def _cancel_watchdog(run: _Run) -> None:
+        if run.watchdog is not None:
+            run.watchdog.cancel()
+            run.watchdog = None
+
+    async def _speech_watchdog(self, run: _Run, delay_s: float) -> None:
+        await asyncio.sleep(delay_s)
+        run.watchdog = None
+        log.warning("engine VAD: speechStart without speechEnd for %.1fs, resetting capture turn=%s",
+                    delay_s, run.turn.turnId)
+        self.on_clip_dropped()
 
     def on_clip_dropped(self) -> None:
         """Engine-VAD mode: the app dropped a clip (wrong length or no matching speechEnd). Forget the capture
@@ -464,6 +491,7 @@ class TurnEngine:
         if run.turn.listen.mode == "silence":
             return
         run.cap, run.pending = None, False
+        self._cancel_watchdog(run)
         if not run.playing:
             if run.noinput_task is not None:
                 run.noinput_task.cancel()
@@ -555,6 +583,7 @@ class TurnEngine:
 
     def _finalize(self, run: _Run, pcm: bytes) -> None:
         run.finalized = True
+        self._cancel_watchdog(run)
         t_end = time.monotonic()
         run.decide_task = self._spawn(run, self._decide_turn(run, pcm, t_end))
 

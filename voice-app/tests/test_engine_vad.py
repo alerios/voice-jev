@@ -231,6 +231,25 @@ async def test_silence_watch_stops_after_dtmf(h):
     assert len(h.results) == 1
 
 
+async def test_stale_speech_start_without_end_restarts_no_input(h):
+    await h.engine.start(turn(noInputTimeoutMs=200, maxUtteranceMs=100, endSilenceMs=100))
+    t0 = asyncio.get_running_loop().time()
+    await h.vad("speechStart", ms=0)  # then nothing: the engine dropped the segment
+    d = await h.wait(5.0)
+    assert d.source == "noInput"
+    assert asyncio.get_running_loop().time() - t0 >= 1.2 + 0.18  # watchdog (M+E+1 s) then the no-input timeout
+
+
+async def test_speech_end_cancels_watchdog(h):
+    await h.engine.start(turn(noInputTimeoutMs=200, maxUtteranceMs=100, endSilenceMs=100))
+    await h.vad("speechStart", ms=0)
+    run = h.engine._run
+    await h.vad("speechEnd", reason="silence", ms=90, durationMs=90, bytes=len(CLIP))
+    assert run.watchdog is None
+    await h.engine.on_utterance(CLIP)
+    assert (await h.wait()).source == "voice"
+
+
 # ---- app level -----------------------------------------------------------------------------
 
 def _ctx(metrics=None):
