@@ -24,6 +24,7 @@ from .config import Settings
 
 WARM_STAGGER_S = 2.0
 JOIN_TIMEOUT_S = 10.0
+START_DELAY_S = float(os.environ.get("SERVE_START_DELAY_S") or 0)
 
 
 def worker_public_ws_base(public_ws_base: str, media_port: int) -> str:
@@ -71,9 +72,17 @@ def make_sockets(bind_host: str, app_port: int, media_port: int) -> tuple[socket
 def _die_with_parent(parent_pid: int) -> None:
     """Linux: SIGTERM this worker when the launcher dies (even by SIGKILL), so no orphan keeps the shared app port."""
     import ctypes
+    import ctypes.util
 
     PR_SET_PDEATHSIG = 1
-    ctypes.CDLL("libc.so.6", use_errno=True).prctl(PR_SET_PDEATHSIG, signal.SIGTERM, 0, 0, 0)
+    try:
+        libc = ctypes.CDLL(ctypes.util.find_library("c") or "libc.so.6", use_errno=True)
+        libc.prctl.argtypes = [ctypes.c_int, ctypes.c_ulong, ctypes.c_ulong, ctypes.c_ulong, ctypes.c_ulong]
+        libc.prctl.restype = ctypes.c_int
+        if libc.prctl(PR_SET_PDEATHSIG, int(signal.SIGTERM), 0, 0, 0) != 0:
+            raise OSError(ctypes.get_errno(), "prctl(PR_SET_PDEATHSIG) failed")
+    except (OSError, AttributeError) as e:
+        print(f"voice-app worker: warning: cannot arm die-with-launcher: {e}", file=sys.stderr, flush=True)
     if os.getppid() != parent_pid:  # the launcher died before prctl took effect
         os._exit(1)
 
@@ -91,7 +100,11 @@ class AppPortLastServer(uvicorn.Server):
         self._bind_host, self._app_port = bind_host, app_port
 
     async def startup(self, sockets=None) -> None:
-        await super().startup(sockets=sockets)  # lifespan startup, then the media socket serves
+        # Relies on uvicorn internals (pinned <0.56 in pyproject): Server.startup(sockets=), .lifespan.state,
+        # .server_state, .servers, .should_exit, config.http_protocol_class kwargs.
+        await super().startup(sockets=sockets)  # lifespan startup (sys.exit on failure), then the media socket serves
+        if self.should_exit:  # a signal arrived during startup: do not open the shared port for a dying worker
+            return
         config = self.config
         proto = functools.partial(
             config.http_protocol_class, config=config, server_state=self.server_state,
@@ -152,10 +165,15 @@ def main() -> int:
         if stopping:
             break
         p.start()
+        if START_DELAY_S:  # test hook (SERVE_START_DELAY_S): widen the window in which a signal can arrive
+            time.sleep(START_DELAY_S)
     if stopping:  # a signal arrived while starting: make sure every started worker is told
         for p in procs:
             if p.pid and p.is_alive():
-                os.kill(p.pid, signal.SIGTERM)
+                try:
+                    os.kill(p.pid, signal.SIGTERM)
+                except ProcessLookupError:
+                    pass
     print(f"voice-app launcher: {len(procs)} workers, app port {settings.port}, "
           f"media ports {settings.media_port_base}..{settings.media_port_base + len(procs) - 1}", flush=True)
 

@@ -78,28 +78,43 @@ def test_make_sockets_share_app_port():
 
 
 def healthz_ok(port: int) -> bool:
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))  # never via a proxy
     try:
-        with urllib.request.urlopen(f"http://127.0.0.1:{port}/healthz", timeout=1) as r:
+        with opener.open(f"http://127.0.0.1:{port}/healthz", timeout=1) as r:
             return r.status == 200
     except OSError:
         return False
 
 
-def group_gone(pgid: int) -> bool:
+def group_gone(pgid: int, timeout: float = 2.0) -> bool:
+    """True once the process group is empty (the multiprocessing resource tracker may outlive the launcher briefly)."""
+    deadline = time.monotonic() + timeout
+    while True:
+        try:
+            os.killpg(pgid, 0)
+        except ProcessLookupError:
+            return True
+        if time.monotonic() >= deadline:
+            return False
+        time.sleep(0.05)
+
+
+def is_gone(pid: int, zombie_ok: bool = False) -> bool:
     try:
-        os.killpg(pgid, 0)
-        return False
-    except ProcessLookupError:
+        state = Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[0]
+    except OSError:
         return True
+    return zombie_ok and state == "Z"
 
 
 @contextlib.contextmanager
-def launcher(workers: int, tmp_path, wait_ready: bool = True):
+def launcher(workers: int, tmp_path, wait_ready: bool = True, extra_env: dict | None = None):
     ports = free_ports(workers + 1)
     app_port, base = ports[0], ports[1]
     env = {**os.environ, "WORKERS": str(workers), "PORT": str(app_port), "MEDIA_PORT_BASE": str(base),
            "TTS_PROVIDER": "mock", "CALLS_DIR": str(tmp_path), "DIALOGUE": "confirm_only",
-           "PUBLIC_WS_BASE": f"ws://127.0.0.1:{app_port}", "BIND_HOST": "127.0.0.1", "TTS_WARM": "0"}
+           "PUBLIC_WS_BASE": f"ws://127.0.0.1:{app_port}", "BIND_HOST": "127.0.0.1", "TTS_WARM": "0",
+           **(extra_env or {})}
     p = subprocess.Popen([sys.executable, "-m", "voice_app.serve"], cwd=VOICE_APP, env=env,
                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True)
     try:
@@ -195,7 +210,7 @@ def test_workers_exit_when_launcher_is_sigkilled(tmp_path):
         os.kill(p.pid, signal.SIGKILL)  # no chance to clean up: PR_SET_PDEATHSIG must stop the workers
         p.wait()
         deadline = time.monotonic() + 5
-        while any(Path(f"/proc/{pid}").exists() for pid in pids):
+        while not all(is_gone(pid, zombie_ok=True) for pid in pids):  # reparented to a possibly non-reaping PID 1
             assert time.monotonic() < deadline, "orphaned workers still running"
             time.sleep(0.1)
         with pytest.raises(OSError):
@@ -203,13 +218,16 @@ def test_workers_exit_when_launcher_is_sigkilled(tmp_path):
 
 
 def test_sigterm_during_startup_stops_every_started_worker(tmp_path):
-    with launcher(4, tmp_path, wait_ready=False) as (p, app_port, base):
+    # 3 s between worker starts: SIGTERM lands while the launcher is still in its start loop with workers unstarted
+    with launcher(4, tmp_path, wait_ready=False, extra_env={"SERVE_START_DELAY_S": "3"}) as (p, app_port, base):
         deadline = time.monotonic() + 20
-        while not worker_pids(p.pid):  # the launcher has installed its handlers and begun starting workers
+        while not worker_pids(p.pid):  # handlers installed, first worker started
             assert time.monotonic() < deadline
             time.sleep(0.01)
         p.send_signal(signal.SIGTERM)
+        t0 = time.monotonic()
         assert p.wait(timeout=12) == 0
+        assert time.monotonic() - t0 < 8, "the start loop kept going after the signal"
         assert group_gone(p.pid)
 
 
@@ -228,7 +246,8 @@ def test_app_port_listens_only_after_worker_is_serving(tmp_path):
 
 def test_media_port_conflict_fails_clearly(tmp_path):
     with launcher(1, tmp_path, wait_ready=False) as (p, app_port, base):
-        pass  # ports were free; now squat on the media port and start a second launcher on the same ports
+        pass  # ports were free; the launcher's group is SIGKILLed on exit
+    assert group_gone(p.pid, timeout=5)
     squat = socket.socket()
     squat.bind(("127.0.0.1", base))
     try:
