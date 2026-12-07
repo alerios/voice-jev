@@ -49,7 +49,7 @@ uv sync
 bash scripts/fetch_models.sh              # REQUIRED once: downloads models/silero_vad.onnx (gitignored)
 uv run pytest -q                          # no keys needed; FAILS if the model is missing
                                           # (VOICE_APP_ALLOW_NO_MODEL=1 skips the 40 model tests instead)
-uv run uvicorn --factory voice_app.app:create_app --host 127.0.0.1 --port 8100 --ws-max-size 65536
+uv run uvicorn --factory voice_app.app:create_app --host 127.0.0.1 --port 8100 --ws-max-size 1048576
 ```
 
 Density (several calls per host): `uv run python -m voice_app.serve` starts `WORKERS` processes (default cpu count). All share

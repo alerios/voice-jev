@@ -15,7 +15,7 @@ cd engine && uv run uvicorn --factory decision_engine.api:app --port 8088
 cd voice-app
 bash scripts/fetch_models.sh   # required once: Silero VAD model (tests and app fail without it)
 TTS_PROVIDER=gemini DECISION_PROFILE=gemini-default DIALOGUE=confirm_only PUBLIC_WS_BASE=ws://localhost:8100 \
-  uv run uvicorn --factory voice_app.app:create_app --host 127.0.0.1 --port 8100 --ws-max-size 65536
+  uv run uvicorn --factory voice_app.app:create_app --host 127.0.0.1 --port 8100 --ws-max-size 1048576
 ```
 
 ### Multi-process mode (W workers)
@@ -42,8 +42,10 @@ exits the launcher stops the others and exits 1; SIGTERM/SIGINT stops all worker
 Settings: `DECISION_PROFILE`, `DECISION_ENGINE_URL`, `TTS_PROVIDER` (gemini|cloudflare|mock), `TTS_VOICE`, `DIALOGUE`,
 `DIALOGUE_OUTBOUND` (dialogue for calls whose session:new has `direction: "outbound"`, default `outbound_amd`),
 `PUBLIC_WS_BASE`, `CALLS_DIR` (per-call JSON logs, default `calls/`, gitignored), `TTS_TIMEOUT_S` (TTS HTTP timeout,
-default 8). The app also closes with 1009 any media frame over 64 KiB or /app message over 256 KiB; keep
-`--ws-max-size 65536` on uvicorn so oversized frames are rejected before buffering.
+default 8). The app also closes with 1009 any media frame over 1 MiB or /app message over 256 KiB; keep
+`--ws-max-size 1048576` (1 MiB) on uvicorn so oversized frames are rejected before buffering. With engine VAD each
+utterance arrives as one binary message (32 KB per second of audio, up to 960 KB for 30 s), so a smaller limit
+(for example 64 KiB) closes the call on any answer longer than about 2 s. `python -m voice_app.serve` sets 1 MiB itself.
 
 Load readiness:
 - `TTS_WARM=1` synthesizes every static dialogue prompt (no `{slot}` placeholder, plus the runner's fixed re-prompt,
@@ -141,7 +143,7 @@ Wiring:
 cd voice-app
 TTS_PROVIDER=gemini DECISION_PROFILE=gemini-default DIALOGUE=u2_inbound TTS_WARM=1 \
   PUBLIC_WS_BASE=ws://<host>:8100 \
-  uv run uvicorn --factory voice_app.app:create_app --host 0.0.0.0 --port 8100 --ws-max-size 65536
+  uv run uvicorn --factory voice_app.app:create_app --host 0.0.0.0 --port 8100 --ws-max-size 1048576
 ```
 
 TTS providers:
