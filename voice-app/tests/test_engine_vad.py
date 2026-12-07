@@ -354,3 +354,86 @@ def test_capabilities_true_selects_engine_vad_and_accepts_1mib(tmp_path):
             assert "voiceapp_utterances_total 1" in app.state.metrics.render()
             assert ctx.bad_frames == 0 and not ctx.finished
             assert "voiceapp_engine_vad_calls_total 1" in app.state.metrics.render()
+
+
+# ---- final-review fixes --------------------------------------------------------------------
+
+DISARM = {"type": "vad", "armed": False}
+
+
+async def test_turn_replaced_during_disarm_send_does_not_decide(h):
+    await h.engine.start(turn())
+    await h.vad("speechStart", ms=0)
+    await h.vad("speechEnd", reason="silence", ms=900, durationMs=900, bytes=len(CLIP))
+    gate = asyncio.Event()
+    orig = h.media.send_text
+
+    async def slow_disarm(obj):
+        if obj == DISARM:
+            await gate.wait()
+        await orig(obj)
+
+    h.media.send_text = slow_disarm
+    utt = asyncio.ensure_future(h.engine.on_utterance(CLIP))
+    await settle()
+    h.media.send_text = orig
+    await h.engine.start(turn())  # the turn is replaced while the disarm is in flight
+    gate.set()
+    await utt
+    await asyncio.sleep(0.05)
+    assert h.decide.calls == [] and h.results == []
+
+
+async def test_dtmf_decision_disarms_engine_vad(h):
+    await h.engine.start(turn(dtmfMap={"1": ["slot", "a"]}))
+    await h.engine.feed_dtmf("1")
+    assert (await h.wait()).source == "dtmf"
+    assert h.media.texts[-1] == DISARM
+
+
+async def test_no_input_disarms_engine_vad(h):
+    await h.engine.start(turn(noInputTimeoutMs=100))
+    assert (await h.wait()).source == "noInput"
+    assert h.media.texts[-1] == DISARM
+
+
+async def test_silence_end_disarms_engine_vad(h):
+    await h.engine.start(turn(mode="silence", silenceMs=100, maxWaitMs=5000))
+    assert (await h.wait()).source == "silence"
+    assert h.media.texts[-1] == DISARM
+
+
+class SecondFailsTts:
+    async def synth(self, text, voice):
+        if text == "boom":
+            raise RuntimeError("tts down")
+        return b"\x00\x00" * 1600  # 100 ms
+
+
+def _playout_engine(h: H) -> None:
+    h.engine = TurnEngine(h.media, SecondFailsTts(), h.decide, StubDetector(), "v", h._res, engine_vad=True)
+    h.engine.use_engine_playout()
+
+
+async def test_tts_failure_after_engine_playout_kills_sent_audio():
+    x = H()
+    _playout_engine(x)
+    try:
+        await x.engine.start(turn(say=["fine", "boom"]))
+        d = await x.wait()
+        assert d.source == "error" and d.error.startswith("tts_error")
+        assert x.media.kills == 1  # the first prompt is in the engine: it must not play into the next turn
+        assert x.media.texts[-1] == DISARM
+    finally:
+        await x.engine.close()
+
+
+async def test_tts_failure_before_any_audio_does_not_kill():
+    x = H()
+    _playout_engine(x)
+    try:
+        await x.engine.start(turn(say=["boom"]))
+        assert (await x.wait()).source == "error"
+        assert x.media.kills == 0
+    finally:
+        await x.engine.close()

@@ -496,6 +496,11 @@ class TurnEngine:
         await self._vad_send({"type": "vad", "reset": True, "armed": True, "endSilenceMs": end,
                               "maxUtteranceMs": mx, "trailingMs": trailing})
 
+    async def _vad_disarm(self) -> None:
+        """Engine-VAD mode: the turn has its answer (or gave up); stop the engine segmenting until the next turn."""
+        if self.engine_vad:
+            await self._vad_send({"type": "vad", "armed": False})
+
     async def _kill(self) -> None:
         try:
             await self._media.kill_audio()
@@ -508,6 +513,7 @@ class TurnEngine:
         turn = run.turn
         tts_error: str | None = None
         nxt: asyncio.Future | None = None
+        sent = False  # some audio of this turn went to the media port
         try:
             if turn.say:
                 nxt = asyncio.ensure_future(self._tts.synth(turn.say[0], self._voice))
@@ -518,6 +524,7 @@ class TurnEngine:
                 if self._run is not run:
                     return
                 self._pacer.play(pcm)
+                sent = True
             await self._pacer.drained()
         except asyncio.CancelledError:
             raise
@@ -525,6 +532,8 @@ class TurnEngine:
             log.warning("TTS failed for turn %s: %s", turn.turnId, e)
             tts_error = f"tts_error:{type(e).__name__}"
             self._pacer.stop()
+            if sent and isinstance(self._pacer, EnginePlayout) and self._run is run:
+                await self._kill()  # earlier prompts are whole in the engine: do not let them play on
         finally:
             if nxt is not None:
                 if not nxt.done():
@@ -537,6 +546,8 @@ class TurnEngine:
         if turn.listen is None:
             self._emit(run, TurnEnded(turnId=turn.turnId, action=turn.action))
         elif tts_error is not None:
+            run.finalized = True
+            await self._vad_disarm()
             self._emit(run, self._decision(run, "error", error=tts_error))
         elif turn.listen.mode == "silence" and self.engine_vad:
             run.listen_t0 = asyncio.get_running_loop().time()
@@ -564,6 +575,7 @@ class TurnEngine:
             ref = t0 if run.last_voiced is None else max(t0, run.last_voiced)
             if now - ref >= listen.silenceMs / 1000 or now - t0 >= listen.maxWaitMs / 1000:
                 run.finalized = True
+                await self._vad_disarm()
                 self._emit(run, self._decision(run, "silence"))
                 return
 
@@ -575,6 +587,9 @@ class TurnEngine:
     async def _noinput(self, run: _Run) -> None:
         await asyncio.sleep(run.turn.listen.noInputTimeoutMs / 1000)
         if run.cap is None:
+            if self.engine_vad:
+                run.finalized = True  # no speech event may start a capture while the disarm is in flight
+                await self._vad_disarm()
             self._emit(run, self._decision(run, "noInput"))
 
     # ---- caller audio ----------------------------------------------------------------------
@@ -653,7 +668,9 @@ class TurnEngine:
             run.cap, run.pending = None, False  # talk over a prompt that did not barge in: not an answer
             return  # the engine stays armed
         run.finalized = True
-        await self._vad_send({"type": "vad", "armed": False})
+        await self._vad_disarm()
+        if self._run is not run or self._closed or run.finished:
+            return  # the turn was replaced or closed while the disarm was in flight: no decide on it
         self._finalize(run, pcm)
 
     async def feed_audio(self, frame: bytes) -> None:
@@ -779,5 +796,6 @@ class TurnEngine:
             self._pacer.stop()
             await self._kill()
         run.barged = run.barged or interrupted
+        await self._vad_disarm()
         self._emit(run, self._decision(
             run, "dtmf", answers={q: {"type": "choice", "choice": opt, "confidence": 1.0}}))
