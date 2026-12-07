@@ -324,7 +324,7 @@ def test_capabilities_false_uses_python_vad(tmp_path):
     with TestClient(app) as c, c.websocket_connect("/app") as ws:
         tok = _open(c, ws)["url"].rsplit("/media/", 1)[1]
         with c.websocket_connect(f"/media/{tok}") as m:
-            m.send_text(json.dumps({"callSid": "c1", "sampleRate": 16000, "capabilities": {"vad": False, "marks": True}}))
+            m.send_text(json.dumps({"callSid": "c1", "sampleRate": 16000, "capabilities": {"vad": False, "marks": False}}))
             first = first_audio(m)  # the prompt is paced out: the Python path (Pacer) is in use
             assert len(first) == 640
             ctx = app.state.registry.get("c1")
@@ -339,7 +339,7 @@ def test_capabilities_true_selects_engine_vad_and_accepts_1mib(tmp_path):
         with c.websocket_connect(f"/media/{tok}") as m:
             m.send_text(json.dumps({"callSid": "c1", "sampleRate": 16000,
                                     "capabilities": {"vad": True, "marks": True, "maxBufferMs": 60000}}))
-            first_audio(m)  # prompt audio still flows through the Pacer
+            first_audio(m)  # prompt audio (marks offered: sent whole, engine-paced)
             ctx = app.state.registry.get("c1")
             assert ctx.engine_vad and ctx.engine.engine_vad
             n = 1 << 20

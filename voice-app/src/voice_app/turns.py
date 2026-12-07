@@ -194,6 +194,100 @@ class Pacer:
                 return
 
 
+class EnginePlayout:
+    """Same surface as Pacer, but the engine paces the audio: each prompt goes out whole (binary messages of at
+    most 256 KiB) followed by a `{"type":"mark"}`; `drained()` waits for that mark's `played`/`cleared` event.
+    One mark per prompt, so far fewer than the engine's 32 outstanding marks per stream. Sends run one at a
+    time in a task that exists only while something is queued."""
+
+    CHUNK = 262144
+
+    def __init__(self, send_audio: Callable[[bytes], Awaitable[None]],
+                 send_text: Callable[[dict], Awaitable[None]]):
+        self._send_audio, self._send_text = send_audio, send_text
+        self._n = 0
+        self._pending: dict[str, asyncio.Event] = {}  # mark name -> resolved on played/cleared/close
+        self._last: asyncio.Event | None = None
+        self._queue: deque[tuple[bytes, str]] = deque()
+        self._sender: asyncio.Task[None] | None = None
+        self._inflight: str | None = None  # prompt being sent: its mark is not in the engine yet
+        self.stopped = False
+
+    def play(self, pcm: bytes) -> None:
+        self._n += 1
+        name = f"p{self._n}"
+        ev = asyncio.Event()
+        self._pending[name] = ev
+        self._last = ev
+        self.stopped = False
+        self._queue.append((pcm, name))
+        if self._sender is None or self._sender.done():
+            self._sender = asyncio.get_running_loop().create_task(self._run(), name="engine-playout-send")
+
+    async def _run(self) -> None:
+        try:
+            while self._queue:
+                pcm, name = self._queue.popleft()
+                self._inflight = name
+                view = memoryview(pcm)
+                for i in range(0, len(view), self.CHUNK):
+                    await self._send_audio(bytes(view[i : i + self.CHUNK]))
+                await self._send_text({"type": "mark", "name": name})
+                self._inflight = None
+        except asyncio.CancelledError:
+            raise
+        except Exception as e:  # a failing send (closed socket): nothing more will be marked
+            log.warning("engine playout send failed (%s)", type(e).__name__)
+            self._resolve_all()
+
+    def on_mark(self, name: str, state: str) -> None:
+        ev = self._pending.pop(name, None)
+        if ev is not None:
+            ev.set()
+
+    def _resolve_all(self) -> None:
+        self._queue.clear()
+        self._inflight = None
+        pending, self._pending = self._pending, {}
+        for ev in pending.values():
+            ev.set()
+
+    def stop(self) -> None:
+        """The turn code sends killAudio itself; marks already sent come back `cleared`. A prompt not (fully)
+        sent has no mark in the engine, so it is resolved here."""
+        self.stopped = True
+        unsent = [n for _, n in self._queue]
+        self._queue.clear()
+        if self._inflight is not None:
+            unsent.append(self._inflight)
+            self._inflight = None
+        for name in unsent:
+            ev = self._pending.pop(name, None)
+            if ev is not None:
+                ev.set()
+        sender, self._sender = self._sender, None
+        if sender is not None and not sender.done() and sender is not asyncio.current_task():
+            sender.cancel()
+
+    def closed(self) -> None:
+        """The stream is gone: no more events will come."""
+        sender, self._sender = self._sender, None
+        if sender is not None and not sender.done() and sender is not asyncio.current_task():
+            sender.cancel()
+        self._resolve_all()
+
+    async def aclose(self) -> None:
+        sender = self._sender
+        self.closed()
+        if sender is not None and sender is not asyncio.current_task():
+            await asyncio.gather(sender, return_exceptions=True)
+
+    async def drained(self) -> None:
+        """Returns when the latest mark was played or cleared (or the stream closed); at once when idle."""
+        while self._last is not None and not self._last.is_set():
+            await self._last.wait()
+
+
 class _Run:
     """State of one active turn."""
 
@@ -244,7 +338,7 @@ class TurnEngine:
         self._metrics = metrics
         self.engine_vad = engine_vad  # the engine does the VAD: on_vad_event/on_utterance instead of feed_audio
         self._vad_trailing_ms = vad_trailing_ms
-        self._pacer = Pacer(
+        self._pacer: Pacer | EnginePlayout = Pacer(
             media.send_audio, lead_ms,
             on_late=(lambda _l: metrics.inc("voiceapp_media_frames_late_total")) if metrics is not None else None,
         )
@@ -252,6 +346,21 @@ class TurnEngine:
         self._closed = False
         self._results: asyncio.Queue[tuple[_Run, Decision | TurnEnded]] = asyncio.Queue()
         self._dispatcher: asyncio.Task[None] | None = None
+
+    def use_engine_playout(self) -> None:
+        """The engine offered marks on this call: it paces the audio, we wait on its mark events. Only
+        before the first turn (the Pacer has nothing in flight then)."""
+        if not isinstance(self._pacer, EnginePlayout):
+            self._pacer = EnginePlayout(self._media.send_audio, self._media.send_text)
+
+    def on_mark(self, name: str, state: str) -> None:
+        if isinstance(self._pacer, EnginePlayout):
+            self._pacer.on_mark(name, state)
+
+    def on_media_closed(self) -> None:
+        """The media stream is gone: nothing waiting on playout may hang."""
+        if isinstance(self._pacer, EnginePlayout):
+            self._pacer.closed()
 
     # ---- lifecycle -------------------------------------------------------------------------
 

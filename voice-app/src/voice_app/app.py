@@ -641,11 +641,16 @@ def create_app(settings: Settings | None = None, deps: Deps | None = None) -> Fa
                                 ctx.engine_vad = True
                                 ctx.engine.engine_vad = True
                                 metrics.inc("voiceapp_engine_vad_calls_total")
+                            if isinstance(caps, dict) and caps.get("marks") is True:
+                                ctx.engine.use_engine_playout()
                             ctx.pump = asyncio.get_running_loop().create_task(ctx._pump())
                             await ctx.runner.start()
                         else:
                             ev = _json(msg["text"])
-                            if ctx.engine_vad:
+                            if ev.get("event") == "mark":  # not a vad event: must not disturb a pending clip
+                                if isinstance(ev.get("name"), str) and isinstance(ev.get("state"), str):
+                                    ctx.engine.on_mark(ev["name"], ev["state"])
+                            elif ctx.engine_vad:
                                 if ev.get("event") == "vad":
                                     await ctx.on_vad_event(ev)
                                 else:
@@ -658,6 +663,8 @@ def create_app(settings: Settings | None = None, deps: Deps | None = None) -> Fa
             pass
         finally:
             ctx.media.closed = True
+            if ctx.engine is not None:
+                ctx.engine.on_media_closed()
             await ctx.finish("media_closed")
 
     return app
