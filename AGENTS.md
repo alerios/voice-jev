@@ -41,7 +41,7 @@ Deterministic outcomes for scripted/load tests: profile `mock-confirm-yes` (conf
 ## voice-app
 
 `voice-app/` is the FastAPI service the AI-Native Media Engine calls directly (call-app protocol (jambonz-compatible) socket `/app`, media
-stream `/media/{token}`, port 8100). It runs the dialogue YAML against the Decision Engine. Same rules: no STT, no LLM.
+stream `/media/{token}`, port 8100; with the launcher, worker k also on 8200+k). It runs the dialogue YAML against the Decision Engine. Same rules: no STT, no LLM.
 Run from `voice-app/`:
 
 ```bash
@@ -51,6 +51,13 @@ uv run pytest -q                          # no keys needed; FAILS if the model i
                                           # (VOICE_APP_ALLOW_NO_MODEL=1 skips the 40 model tests instead)
 uv run uvicorn --factory voice_app.app:create_app --host 127.0.0.1 --port 8100 --ws-max-size 65536
 ```
+
+Density (several calls per host): `uv run python -m voice_app.serve` starts `WORKERS` processes (default cpu count). All share
+`PORT` 8100 via `SO_REUSEPORT`; worker k also serves `/media` and its own `/metrics` on `MEDIA_PORT_BASE+k` (8200+k) and
+returns that port in the `listen` URL, so `/app` and `/media` of a call meet in one process. `BIND_HOST` defaults to
+127.0.0.1; TTS warm-up is staggered k*2 s. Per process there is one `VadBatcher` (`vad_batch.py`: one batched Silero run per
+32 ms tick over all calls, on a dedicated thread; `voiceapp_vad_*` metrics) and one 20 ms `PlayoutClock` (`playout.py`).
+Single-process `uvicorn` stays supported. Test helpers must follow the `listen` URL, never hard-code a media port.
 
 Regenerate `voice-app/docs/api/openapi.json` after changing routes (`tests/test_openapi.py` fails on drift):
 
@@ -81,6 +88,9 @@ One `providers/<name>.py` (`build_request` / `parse_response` plus a provider cl
 `cost`, `async decide`), one entry in `providers/__init__.py`, one profile in `profiles.yaml`, and tests in
 `engine/tests/` that mock the HTTP layer (`respx`) or inject a fake client. Nothing else should change. If the vendor
 speaks System One over HTTP, use the `http_generic` provider with a profile instead of writing an adapter.
+`http_generic` takes several URLs (`params.urls` > `HTTP_GENERIC_URLS` > `params.url` > `HTTP_GENERIC_URL`), picks the
+least in-flight, fails over on connect errors (`connect_timeout_s`, default 3.0). Profile `clef-omni-rig` uses it.
+For several engine workers run uvicorn with `--workers $DE_WORKERS` (see `engine/README.md`).
 
 ## Rules
 

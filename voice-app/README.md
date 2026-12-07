@@ -31,6 +31,10 @@ call's `/media/{token}` socket reaches the worker that owns its `/app` session. 
 only the port is replaced per worker. `BIND_HOST` (default `127.0.0.1`) is the address all ports bind to. `TTS_WARM=1`
 warms every worker, staggered 2 s apart (`TTS_WARM_DELAY_S` is set by the launcher to `k * 2`).
 
+Each process runs one batched VAD (`vad_batch.py`): a dedicated thread does one Silero ONNX run per 32 ms tick over all
+calls (`voiceapp_vad_batches_total`, `voiceapp_vad_chunks_total`, `voiceapp_vad_errors_total`), and one 20 ms playout
+clock (`playout.py`) paces every call's TTS audio.
+
 `/metrics` is per process: scrape each worker on `8200+k` (the shared 8100 answers from a random worker). If any worker
 exits the launcher stops the others and exits 1; SIGTERM/SIGINT stops all workers and exits 0. The single-process
 `uvicorn --factory voice_app.app:create_app --port 8100` command above still works unchanged.
