@@ -18,6 +18,23 @@ TTS_PROVIDER=gemini DECISION_PROFILE=gemini-default DIALOGUE=confirm_only PUBLIC
   uv run uvicorn --factory voice_app.app:create_app --host 127.0.0.1 --port 8100 --ws-max-size 65536
 ```
 
+### Multi-process mode (W workers)
+
+```bash
+cd voice-app && uv run python -m voice_app.serve   # same env / .env as above
+```
+
+`python -m voice_app.serve` starts `WORKERS` processes (default: number of cores). Every worker serves the whole app on
+`PORT` (8100), shared through `SO_REUSEPORT` so the kernel spreads `/app` connections; worker k also serves the same app
+on its own media port `MEDIA_PORT_BASE + k` (default 8200+k), and puts that port in the `listen` URL it returns, so a
+call's `/media/{token}` socket reaches the worker that owns its `/app` session. `PUBLIC_WS_BASE` keeps its scheme and host;
+only the port is replaced per worker. `BIND_HOST` (default `127.0.0.1`) is the address all ports bind to. `TTS_WARM=1`
+warms every worker, staggered 2 s apart (`TTS_WARM_DELAY_S` is set by the launcher to `k * 2`).
+
+`/metrics` is per process: scrape each worker on `8200+k` (the shared 8100 answers from a random worker). If any worker
+exits the launcher stops the others and exits 1; SIGTERM/SIGINT stops all workers and exits 0. The single-process
+`uvicorn --factory voice_app.app:create_app --port 8100` command above still works unchanged.
+
 Settings: `DECISION_PROFILE`, `DECISION_ENGINE_URL`, `TTS_PROVIDER` (gemini|cloudflare|mock), `TTS_VOICE`, `DIALOGUE`,
 `DIALOGUE_OUTBOUND` (dialogue for calls whose session:new has `direction: "outbound"`, default `outbound_amd`),
 `PUBLIC_WS_BASE`, `CALLS_DIR` (per-call JSON logs, default `calls/`, gitignored), `TTS_TIMEOUT_S` (TTS HTTP timeout,

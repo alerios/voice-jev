@@ -388,6 +388,8 @@ def create_app(settings: Settings | None = None, deps: Deps | None = None) -> Fa
     async def run_warm(tts) -> None:
         """Background: never blocks readiness, never raises. Calls arriving meanwhile share in-flight synths."""
         try:
+            if settings.tts_warm_delay_s > 0:
+                await asyncio.sleep(settings.tts_warm_delay_s)  # staggered across workers
             prompts = list(dict.fromkeys(
                 static_prompts(get_dialogue(settings.dialogue)) + static_prompts(get_dialogue(settings.dialogue_outbound))
             ))

@@ -40,6 +40,12 @@ class Settings:
     transfer_webhook_body: str = '{"reason":"{reason}"}'
     transfer_webhook_max_wait_s: float = 3600.0  # safety cap on waiting for the call end after an accepted POST
     transfer_webhook_unknown_max_wait_s: float = 60.0  # shorter cap when the outcome is unknown, then hang up
+    # Multi-process launcher (python -m voice_app.serve): W workers share the app port via SO_REUSEPORT,
+    # worker k also listens on media_port_base + k, which goes into its listen URL.
+    workers: int = 0  # 0 = os.cpu_count() (resolved in from_env)
+    media_port_base: int = 8200
+    bind_host: str = "127.0.0.1"
+    tts_warm_delay_s: float = 0.0  # warm-up start delay (the launcher staggers workers by k * 2 s)
 
     def __post_init__(self) -> None:
         try:
@@ -59,6 +65,10 @@ class Settings:
         if cf and (not voice or voice == d.tts_voice):  # "Kore" is a Gemini voice name
             voice = CLOUDFLARE_DEFAULT_VOICE
         return cls(
+            workers=max(1, int((e.get("WORKERS") or "").strip() or (os.cpu_count() or 1))),
+            media_port_base=int((e.get("MEDIA_PORT_BASE") or "").strip() or d.media_port_base),
+            bind_host=(e.get("BIND_HOST") or "").strip() or d.bind_host,
+            tts_warm_delay_s=float((e.get("TTS_WARM_DELAY_S") or "").strip() or d.tts_warm_delay_s),
             decision_profile=e.get("DECISION_PROFILE") or d.decision_profile,
             decision_engine_url=e.get("DECISION_ENGINE_URL") or d.decision_engine_url,
             tts_provider=provider,
