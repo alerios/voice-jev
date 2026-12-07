@@ -41,6 +41,7 @@ class ListenSpec(BaseModel):
     endSilenceMs: int | None = None  # trailing silence that ends an utterance (None = 600 ms detector default)
     silenceMs: int = 1200  # silence mode only
     maxWaitMs: int = 20000  # silence mode only
+    state: str | None = None  # decide state for this node (replaces the generated "Agent asked" text)
 
 
 class Option(BaseModel):
