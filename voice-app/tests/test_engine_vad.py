@@ -437,3 +437,25 @@ async def test_tts_failure_before_any_audio_does_not_kill():
         assert x.media.kills == 0
     finally:
         await x.engine.close()
+
+
+def test_engine_vad_call_releases_python_vad_slot(tmp_path):
+    app, _ = make_app(tmp_path)
+    with TestClient(app) as c, c.websocket_connect("/app") as ws:
+        tok = _open(c, ws)["url"].rsplit("/media/", 1)[1]
+        assert app.state.vad_batcher.live_slots == 1  # allocated at session:new (capabilities unknown yet)
+        with c.websocket_connect(f"/media/{tok}") as m:
+            m.send_text(json.dumps({"callSid": "c1", "sampleRate": 16000, "capabilities": {"vad": True}}))
+            first_audio(m)
+            assert app.state.vad_batcher.live_slots == 0
+            assert app.state.registry.get("c1").vad_slot is None
+
+
+def test_python_vad_call_keeps_its_slot(tmp_path):
+    app, _ = make_app(tmp_path)
+    with TestClient(app) as c, c.websocket_connect("/app") as ws:
+        tok = _open(c, ws)["url"].rsplit("/media/", 1)[1]
+        with c.websocket_connect(f"/media/{tok}") as m:
+            m.send_text(json.dumps({"callSid": "c1", "sampleRate": 16000, "capabilities": {"vad": False}}))
+            first_audio(m)
+            assert app.state.vad_batcher.live_slots == 1

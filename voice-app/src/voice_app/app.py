@@ -641,6 +641,9 @@ def create_app(settings: Settings | None = None, deps: Deps | None = None) -> Fa
                                 ctx.engine_vad = True
                                 ctx.engine.engine_vad = True
                                 metrics.inc("voiceapp_engine_vad_calls_total")
+                                if ctx.vad_slot is not None:  # the engine segments: no Python VAD row for this call
+                                    ctx.vad_slot.release()
+                                    ctx.vad_slot = None
                             if isinstance(caps, dict) and caps.get("marks") is True:
                                 ctx.engine.use_engine_playout()
                             ctx.pump = asyncio.get_running_loop().create_task(ctx._pump())
