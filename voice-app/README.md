@@ -75,6 +75,30 @@ Load readiness:
 - The call log has `first_prompt_ms` (media socket connect to the first audio frame sent) and `engineCallId` (the
   engine's `session:new` `data.call_id`, empty if absent).
 
+### Engine VAD and playout
+
+Negotiated per call from the `capabilities` object in the engine's first media-socket text frame (call metadata):
+
+- `capabilities.vad: true`: the engine runs the VAD. voice-app re-arms it per turn with a `{"type":"vad",...}` text
+  message (`reset`, `armed`, `endSilenceMs`, `maxUtteranceMs`, `trailingMs`), reacts to its `{"event":"vad"}` speech
+  events (`speechStart`, `speaking` for barge-in, `speechEnd`) and receives exactly one binary clip per utterance,
+  right after the `speechEnd` whose `bytes` equals its length (anything else is counted as a bad frame and dropped).
+  The engine is disarmed (`{"type":"vad","armed":false}`) once a turn has its answer (voice, DTMF or no-input). No
+  Python VAD slot is used for that call.
+- `capabilities.marks: true`: each prompt goes out whole (binary messages of at most 256 KiB) followed by a
+  `{"type":"mark"}`; the engine paces it and answers `played` or `cleared` (after a `killAudio`). A mark not answered
+  within the prompt's play time + 5 s is resolved locally and counted.
+- Either capability absent or false: the Python path is used for it (batched Silero VAD per 20 ms frame, and the
+  20 ms `Pacer` for playout), as before.
+
+The `listen` verb always asks for engine VAD (`vad: {enabled: true, progressMs}`) and a 60 s playout buffer
+(`bidirectionalAudio.maxBufferMs: 60000`).
+Settings: `VAD_TRAILING_MS` (trailing silence kept at the end of each clip; unset = the engine keeps all of it, and every
+turn sends `trailingMs` = that turn's `endSilenceMs`), `ENGINE_VAD_PROGRESS_MS` (interval of `speaking` events,
+default 64). Metrics: `voiceapp_engine_vad_calls_total` (calls that negotiated engine VAD), `voiceapp_utterances_total`
+(clips accepted), `voiceapp_playout_mark_timeouts_total` (marks resolved by the timeout). Engine VAD clips need the
+1 MiB websocket limit above.
+
 ## Dialogue YAML
 
 Dialogues live in `src/voice_app/dialogues/` (`u2_inbound`, `confirm_only`, `outbound_amd`). Listen keys per node:

@@ -57,7 +57,12 @@ Density (several calls per host): `uv run python -m voice_app.serve` starts `WOR
 returns that port in the `listen` URL, so `/app` and `/media` of a call meet in one process. `BIND_HOST` defaults to
 127.0.0.1; TTS warm-up is staggered k*2 s. Per process there is one `VadBatcher` (`vad_batch.py`: one batched Silero run per
 32 ms tick over all calls, on a dedicated thread; `voiceapp_vad_*` metrics) and one 20 ms `PlayoutClock` (`playout.py`).
-Single-process `uvicorn` stays supported. Test helpers must follow the `listen` URL, never hard-code a media port.
+Single-process `uvicorn` stays supported.
+Engine VAD and playout (Plan 2b) are negotiated per call from the engine's first-frame `capabilities`: `vad` = engine speech
+events + one binary clip per utterance (no Python VadSlot); `marks` = whole prompts sent with a `{"type":"mark"}`, paced by the
+engine; otherwise the Python VAD/`Pacer` path. Settings `VAD_TRAILING_MS` (unset = keep all trailing silence),
+`ENGINE_VAD_PROGRESS_MS` (default 64); metrics `voiceapp_engine_vad_calls_total`, `voiceapp_utterances_total`,
+`voiceapp_playout_mark_timeouts_total`. Details in `voice-app/README.md`. Test helpers must follow the `listen` URL, never hard-code a media port.
 
 Regenerate `voice-app/docs/api/openapi.json` after changing routes (`tests/test_openapi.py` fails on drift):
 
