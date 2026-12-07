@@ -97,3 +97,45 @@ engine's own CPU (about 0.7 core per 100 calls) is the next ceiling on this host
 - One host: SIPp, call-engine and voice-app compete for the same 14 cores.
 - Held-phase means are from 1 s pidstat samples over a short (~20-40 s) window; single runs, no repeats.
 - Mock TTS makes voice-app cheaper than with a real provider; the gain ratio is what matters.
+
+# Engine VAD and paced playout
+
+With the engine offering `capabilities.vad` and `capabilities.marks`, the engine runs Silero VAD (batched, in Rust) and
+paces whole prompts, so voice-app receives speech events plus one clip per utterance and sends each prompt once with a
+mark, instead of handling 50 frames/s in each direction.
+
+## Setup
+
+Same host, ladder, clip and mocks as above (`TTS_PROVIDER=mock`, `mock-confirm-yes`, SIPp `-l N -r max(N/10,1) -m 3N`),
+one voice-app process (`VOICEAPP_WORKERS=1`, uvicorn), call-engine image from branch `feat/engine-vad` with the VAD model
+and the default `VAD_THREADS` (3 on 14 cores). Three runs, steps 25 50 100 150 200 300. The ladder's pass criteria now
+also require zero skipped VAD chunks, zero event-queue overflows and zero VAD errors, and the call-engine CPU limit is
+70% of the box (980% on 14 cores).
+
+## Results (median of three runs; every step passed in every run)
+
+| N | calls / voice-app core: before | Plan 2, W=1 | engine VAD + playout | gain vs before | call-engine CPU% p95 (before -> now) |
+|---|---|---|---|---|---|
+| 25 | 110.6 | 146.4 | 631.6 | 5.7x | 20 -> 32 |
+| 50 | 124.3 | 163.0 | 606.9 | 4.9x | 38 -> 57 |
+| 100 | 132.2 | 183.1 | 623.1 | 4.7x | 74 -> 112 |
+| 150 | 151.0 | 168.3 | 616.4 | 4.1x | 115 -> 179 |
+| 200 | - | - | 576.1 | - | - -> 241 |
+| 300 | - | - | 467.6 | - | - -> 448 |
+
+Per-run values (calls / voice-app core): N=25 631.6 / 637.8 / 584.1, N=50 606.9 / 614.0 / 603.4, N=100 644.2 / 623.1 /
+606.9, N=150 616.4 / 625.0 / 596.6, N=200 549.7 / 587.4 / 576.1, N=300 467.6 / 471.0 / 450.9. Booked 100%, no SIP
+rejects, no dropped playout frames and no skipped VAD chunks at any step; speech end to decision p95 stays under 200 ms up
+to N=300 (21 / 178 ms at N=300).
+
+## Reading
+
+- voice-app now carries about 600 calls per core up to N=150, 4-6x the original single process and 3.4-4.3x Plan 2. At
+  N=300 the figure drops to about 470: SIPp, the engine and voice-app share the same 14 cores, and voice-app's own CPU is
+  still under one core (p95 about 80%).
+- The work moved to the engine: call-engine CPU p95 is about 1.1 cores per 100 calls at N=100 and about 1.5 at N=300
+  (VAD inference, pacing and resampling), against about 0.7 per 100 before. Size the engine box for it, and size
+  `VAD_THREADS` (about 350 always-armed calls per VAD thread on these cores).
+- The real-model end to end (gemini-default, Cloudflare TTS) passes all inbound and outbound clips with the engine VAD
+  and playout on.
+- Not profiled again: where the remaining voice-app CPU goes with engine VAD on.
