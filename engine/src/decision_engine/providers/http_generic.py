@@ -94,6 +94,10 @@ class HttpGenericProvider:
         self._url_pool: UrlPool | None = None
         self._pool_key: tuple[str, ...] = ()
 
+    def _timeout(self) -> httpx.Timeout:
+        return httpx.Timeout(float(self.params.get("timeout_s", 10)),
+                             connect=float(self.params.get("connect_timeout_s", 3.0)))
+
     def _urls(self) -> list[str]:
         """params.urls, env HTTP_GENERIC_URLS (comma-separated), params.url, env HTTP_GENERIC_URL."""
         urls = self.params.get("urls")
@@ -119,7 +123,7 @@ class HttpGenericProvider:
             headers["Authorization"] = f"Bearer {require_env(self.params['api_key_env'], self.name)}"
         body = build_request(self.model, wav, questions, state)
         t0 = time.perf_counter()
-        async with httpx.AsyncClient(timeout=float(self.params.get("timeout_s", 10))) as client:
+        async with httpx.AsyncClient(timeout=self._timeout()) as client:
             resp = None
             for attempt in range(2):  # a connect failure marks the URL down and retries once on the next
                 url = pool.acquire()
@@ -127,10 +131,14 @@ class HttpGenericProvider:
                     resp = await post_with_retry(client, url, vendor=self.name, headers=headers, json=body)
                     break
                 except ProviderError as e:
-                    if attempt == 1 or not _is_connect_failure(e):
+                    if not _is_connect_failure(e):
                         raise
                     pool.mark_down(url)
-                    log.warning("http_generic: connect failure to %s, failing over", urlsplit(url).netloc)
+                    parts = urlsplit(url)
+                    log.warning("http_generic: connect failure to %s:%s%s", parts.hostname, parts.port,
+                                ", failing over" if attempt == 0 else "")
+                    if attempt == 1:
+                        raise
                 finally:
                     pool.release(url)
         return parse_response(json_body(resp, self.name), self.model, int((time.perf_counter() - t0) * 1000))

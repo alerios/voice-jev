@@ -166,3 +166,19 @@ async def test_single_url_connect_error_retries_same_url_once():
     with pytest.raises(ProviderError):
         await prov.decide(b"x", 1.0, QS, None)
     assert r.call_count == 2
+
+
+def test_client_connect_timeout_is_short_by_default():
+    t = build_provider("http_generic", "m", {"urls": [A], "timeout_s": 60})._timeout()
+    assert t.connect == 3.0 and t.read == 60.0
+    assert build_provider("http_generic", "m", {"urls": [A], "connect_timeout_s": 1})._timeout().connect == 1.0
+
+
+@respx.mock
+async def test_second_attempt_connect_failure_marks_down():
+    respx.post(A).mock(side_effect=httpx.ConnectError("x"))
+    respx.post(B).mock(side_effect=httpx.ConnectError("x"))
+    prov = build_provider("http_generic", "m", {"urls": [A, B]})
+    with pytest.raises(ProviderError):
+        await prov.decide(b"x", 1.0, QS, None)
+    assert set(prov._pool()._down_until) == {A, B}
