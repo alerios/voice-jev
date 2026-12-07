@@ -125,7 +125,8 @@ class HttpGenericProvider:
         t0 = time.perf_counter()
         async with httpx.AsyncClient(timeout=self._timeout()) as client:
             resp = None
-            for attempt in range(2):  # a connect failure marks the URL down and retries once on the next
+            attempts = 2 if len(set(pool.urls)) > 1 else 1  # a single URL is never retried on connect failure
+            for attempt in range(attempts):  # a connect failure marks the URL down and retries once on the next
                 url = pool.acquire()
                 try:
                     resp = await post_with_retry(client, url, vendor=self.name, headers=headers, json=body)
@@ -134,10 +135,11 @@ class HttpGenericProvider:
                     if not _is_connect_failure(e):
                         raise
                     pool.mark_down(url)
+                    last = attempt == attempts - 1
                     parts = urlsplit(url)
                     log.warning("http_generic: connect failure to %s:%s%s", parts.hostname, parts.port,
-                                ", failing over" if attempt == 0 else "")
-                    if attempt == 1:
+                                "" if last else ", failing over")
+                    if last:
                         raise
                 finally:
                     pool.release(url)

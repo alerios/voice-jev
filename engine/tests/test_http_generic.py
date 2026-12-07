@@ -160,12 +160,14 @@ async def test_non_connect_error_does_not_fail_over():
 
 
 @respx.mock
-async def test_single_url_connect_error_retries_same_url_once():
+async def test_single_url_connect_error_does_not_retry_same_url():
     r = respx.post(A).mock(side_effect=httpx.ConnectError("refused"))
     prov = build_provider("http_generic", "m", {"urls": [A]})
-    with pytest.raises(ProviderError):
+    with pytest.raises(ProviderError) as e:
         await prov.decide(b"x", 1.0, QS, None)
-    assert r.call_count == 2
+    assert e.value.code == "network"
+    assert r.call_count == 1  # nothing to fail over to: the same URL is not hit again
+    assert all(n == 0 for n in prov._pool().inflight.values())
 
 
 def test_client_connect_timeout_is_short_by_default():
