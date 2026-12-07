@@ -202,16 +202,23 @@ class EnginePlayout:
 
     CHUNK = 262144
 
+    BYTES_PER_S = 32000  # 16 kHz mono L16
+
     def __init__(self, send_audio: Callable[[bytes], Awaitable[None]],
-                 send_text: Callable[[dict], Awaitable[None]]):
+                 send_text: Callable[[dict], Awaitable[None]],
+                 on_timeout: Callable[[], None] | None = None, grace_s: float = 5.0):
         self._send_audio, self._send_text = send_audio, send_text
+        self._on_timeout = on_timeout
+        self._grace = grace_s
+        self._end: dict[str, float] = {}  # sent mark -> loop time its audio should have finished playing
+        self._play_end = 0.0  # same, for everything sent so far
+        self._last_name: str | None = None
         self._n = 0
         self._pending: dict[str, asyncio.Event] = {}  # mark name -> resolved on played/cleared/close
         self._last: asyncio.Event | None = None
         self._queue: deque[tuple[bytes, str]] = deque()
         self._sender: asyncio.Task[None] | None = None
         self._inflight: str | None = None  # prompt being sent: its mark is not in the engine yet
-        self.stopped = False
 
     def play(self, pcm: bytes) -> None:
         self._n += 1
@@ -219,7 +226,7 @@ class EnginePlayout:
         ev = asyncio.Event()
         self._pending[name] = ev
         self._last = ev
-        self.stopped = False
+        self._last_name = name
         self._queue.append((pcm, name))
         if self._sender is None or self._sender.done():
             self._sender = asyncio.get_running_loop().create_task(self._run(), name="engine-playout-send")
@@ -234,6 +241,9 @@ class EnginePlayout:
                     await self._send_audio(bytes(view[i : i + self.CHUNK]))
                 await self._send_text({"type": "mark", "name": name})
                 self._inflight = None
+                now = asyncio.get_running_loop().time()
+                self._play_end = max(now, self._play_end) + len(pcm) / self.BYTES_PER_S
+                self._end[name] = self._play_end
         except asyncio.CancelledError:
             raise
         except Exception as e:  # a failing send (closed socket): nothing more will be marked
@@ -242,26 +252,32 @@ class EnginePlayout:
 
     def on_mark(self, name: str, state: str) -> None:
         ev = self._pending.pop(name, None)
+        self._end.pop(name, None)
         if ev is not None:
             ev.set()
+        if not self._pending:
+            self._play_end = 0.0
 
     def _resolve_all(self) -> None:
         self._queue.clear()
         self._inflight = None
+        self._end.clear()
+        self._play_end = 0.0
         pending, self._pending = self._pending, {}
         for ev in pending.values():
             ev.set()
 
     def stop(self) -> None:
-        """The turn code sends killAudio itself; marks already sent come back `cleared`. A prompt not (fully)
-        sent has no mark in the engine, so it is resolved here."""
-        self.stopped = True
+        """The turn code sends killAudio itself; marks already sent come back `cleared` (drained() waits for
+        them, bounded). A prompt not (fully) sent has no mark in the engine, so it is resolved here. The retire
+        path (stop + aclose) resolves everything locally."""
         unsent = [n for _, n in self._queue]
         self._queue.clear()
         if self._inflight is not None:
             unsent.append(self._inflight)
             self._inflight = None
         for name in unsent:
+            self._end.pop(name, None)
             ev = self._pending.pop(name, None)
             if ev is not None:
                 ev.set()
@@ -283,9 +299,26 @@ class EnginePlayout:
             await asyncio.gather(sender, return_exceptions=True)
 
     async def drained(self) -> None:
-        """Returns when the latest mark was played or cleared (or the stream closed); at once when idle."""
+        """Returns when the latest mark was played or cleared (or the stream closed); at once when idle.
+        Bounded: if the mark is not answered within its audio's expected play time + grace (the engine
+        rejected or lost it), everything outstanding is resolved, a warning logged and the timeout counted."""
+        loop = asyncio.get_running_loop()
         while self._last is not None and not self._last.is_set():
-            await self._last.wait()
+            end = self._end.get(self._last_name or "")
+            if end is None:
+                wait = 0.05  # still being sent
+            else:
+                wait = end + self._grace - loop.time()
+                if wait <= 0:
+                    log.warning("engine playout: mark not answered in time; resolving outstanding marks")
+                    if self._on_timeout is not None:
+                        self._on_timeout()
+                    self._resolve_all()
+                    return
+            try:
+                await asyncio.wait_for(self._last.wait(), wait)
+            except TimeoutError:
+                pass
 
 
 class _Run:
@@ -351,7 +384,10 @@ class TurnEngine:
         """The engine offered marks on this call: it paces the audio, we wait on its mark events. Only
         before the first turn (the Pacer has nothing in flight then)."""
         if not isinstance(self._pacer, EnginePlayout):
-            self._pacer = EnginePlayout(self._media.send_audio, self._media.send_text)
+            self._pacer = EnginePlayout(
+                self._media.send_audio, self._media.send_text,
+                on_timeout=(lambda: self._metrics.inc("voiceapp_playout_mark_timeouts_total"))
+                if self._metrics is not None else None)
 
     def on_mark(self, name: str, state: str) -> None:
         if isinstance(self._pacer, EnginePlayout):

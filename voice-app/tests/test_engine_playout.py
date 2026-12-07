@@ -1,6 +1,7 @@
 """EnginePlayout: the engine paces the prompt; voice-app waits on mark events."""
 import asyncio
 import json
+import time
 
 import pytest
 from fastapi.testclient import TestClient
@@ -114,6 +115,51 @@ async def test_send_failure_resolves_drained():
     await p.aclose()
 
 
+async def test_drained_times_out_when_mark_never_answered():
+    w, hits = Wire(), []
+    p = EnginePlayout(w.send_audio, w.send_text, on_timeout=lambda: hits.append(1), grace_s=0.1)
+    p.play(b"\x01" * 3200)  # 100 ms of audio
+    await asyncio.wait_for(p.drained(), 1.0)
+    assert hits == [1]
+    p.on_mark("p1", "played")  # a late answer is harmless
+    await asyncio.wait_for(p.drained(), 0.2)
+    await p.aclose()
+
+
+async def test_late_cleared_for_old_mark_does_not_resolve_new_prompt(ep):
+    ep.play(b"\x01" * 640)
+    await settle()
+    ep.stop()
+    ep.play(b"\x01" * 640)
+    await settle()
+    t = asyncio.ensure_future(ep.drained())
+    ep.on_mark("p1", "cleared")
+    await settle()
+    assert not t.done()
+    ep.on_mark("p2", "played")
+    await asyncio.wait_for(t, 0.5)
+
+
+async def test_more_than_32_prompts_does_not_hang():
+    hits = []
+    p = None
+
+    async def send_text(o):
+        n = int(o["name"][1:])
+        if n <= 32:  # the engine rejects the 33rd outstanding mark and later ones
+            p.on_mark(o["name"], "played")
+
+    async def send_audio(b):
+        pass
+
+    p = EnginePlayout(send_audio, send_text, on_timeout=lambda: hits.append(1), grace_s=0.1)
+    for _ in range(40):
+        p.play(b"\x01" * 320)
+    await asyncio.wait_for(p.drained(), 2.0)
+    assert hits == [1]
+    await p.aclose()
+
+
 class FakeDecide:
     async def decide(self, pcm16k, state, questions):
         return DecideResult(ok=True, answers={}, latency_ms=1, est_usd=0.0)
@@ -156,3 +202,9 @@ def test_capabilities_marks_true_sends_whole_prompt_then_mark(tmp_path):
             ctx = app.state.registry.get("c1")
             assert isinstance(ctx.engine._pacer, EnginePlayout)
             m.send_text(json.dumps({"event": "mark", "name": mark["name"], "state": "played"}))
+            # the turn proceeds after `played`: confirm_only listens next, so the VAD arms / turn state advances
+            for _ in range(300):
+                if ctx.engine._run is not None and not ctx.engine._run.playing:
+                    break
+                time.sleep(0.01)
+            assert ctx.engine._run is not None and not ctx.engine._run.playing
