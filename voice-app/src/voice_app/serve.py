@@ -6,14 +6,19 @@ worker that owns the /app session. Run: `python -m voice_app.serve` (same env / 
 """
 from __future__ import annotations
 
+import asyncio
 import dataclasses
+import functools
 import multiprocessing
 import multiprocessing.connection
 import os
 import signal
 import socket
 import sys
+import time
 from urllib.parse import urlsplit
+
+import uvicorn
 
 from .config import Settings
 
@@ -30,50 +35,104 @@ def worker_public_ws_base(public_ws_base: str, media_port: int) -> str:
     return f"{u.scheme}://{host}:{media_port}"
 
 
-def make_sockets(bind_host: str, app_port: int, media_port: int) -> tuple[socket.socket, socket.socket]:
-    """App socket (SO_REUSEADDR + SO_REUSEPORT, shared by all workers) and media socket (SO_REUSEADDR only)."""
-    family = socket.AF_INET6 if ":" in bind_host else socket.AF_INET
-    app = socket.socket(family, socket.SOCK_STREAM)
-    media = socket.socket(family, socket.SOCK_STREAM)
+def _listen(host: str, port: int, reuse_port: bool) -> socket.socket:
+    s = socket.socket(socket.AF_INET6 if ":" in host else socket.AF_INET, socket.SOCK_STREAM)
     try:
-        for s, reuse_port, port in ((app, True, app_port), (media, False, media_port)):
-            s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-            if reuse_port:
-                s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEPORT, 1)
-            s.bind((bind_host, port))
-            s.listen(2048)
-            s.set_inheritable(True)
+        s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        if reuse_port:
+            s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEPORT, 1)
+        s.bind((host, port))
+        s.listen(2048)
     except BaseException:
-        app.close()
+        s.close()
+        raise
+    return s
+
+
+def make_media_socket(bind_host: str, media_port: int) -> socket.socket:
+    """Per-worker media socket (SO_REUSEADDR only: a second bind on the same port fails)."""
+    return _listen(bind_host, media_port, reuse_port=False)
+
+
+def make_app_socket(bind_host: str, app_port: int) -> socket.socket:
+    """App socket shared by all workers (SO_REUSEADDR + SO_REUSEPORT)."""
+    return _listen(bind_host, app_port, reuse_port=True)
+
+
+def make_sockets(bind_host: str, app_port: int, media_port: int) -> tuple[socket.socket, socket.socket]:
+    media = make_media_socket(bind_host, media_port)
+    try:
+        return make_app_socket(bind_host, app_port), media
+    except BaseException:
         media.close()
         raise
-    return app, media
 
 
-def _worker(k: int, settings: Settings) -> None:
-    import uvicorn
+def _die_with_parent(parent_pid: int) -> None:
+    """Linux: SIGTERM this worker when the launcher dies (even by SIGKILL), so no orphan keeps the shared app port."""
+    import ctypes
 
+    PR_SET_PDEATHSIG = 1
+    ctypes.CDLL("libc.so.6", use_errno=True).prctl(PR_SET_PDEATHSIG, signal.SIGTERM, 0, 0, 0)
+    if os.getppid() != parent_pid:  # the launcher died before prctl took effect
+        os._exit(1)
+
+
+class AppPortLastServer(uvicorn.Server):
+    """uvicorn.Server whose SO_REUSEPORT app socket starts listening only after the app finished starting up.
+
+    uvicorn runs the lifespan startup (ONNX session, dialogues) inside startup() before it creates its servers. The
+    media socket is passed in and listens from then on, but a listening app socket would let the kernel hash /app
+    connections into a worker that is still loading. So the app socket is created after super().startup() returned.
+    """
+
+    def __init__(self, config: uvicorn.Config, bind_host: str, app_port: int) -> None:
+        super().__init__(config)
+        self._bind_host, self._app_port = bind_host, app_port
+
+    async def startup(self, sockets=None) -> None:
+        await super().startup(sockets=sockets)  # lifespan startup, then the media socket serves
+        config = self.config
+        proto = functools.partial(
+            config.http_protocol_class, config=config, server_state=self.server_state,
+            app_state=self.lifespan.state)
+        app_sock = make_app_socket(self._bind_host, self._app_port)
+        self.servers.append(await asyncio.get_running_loop().create_server(
+            proto, sock=app_sock, backlog=config.backlog))
+
+
+def _worker(k: int, settings: Settings, parent_pid: int) -> None:
+    _die_with_parent(parent_pid)
     from .app import create_app
 
     media_port = settings.media_port_base + k
+    try:
+        media_sock = make_media_socket(settings.bind_host, media_port)
+    except OSError as e:
+        print(f"voice-app worker {k}: media port {media_port} in use or unusable: {e}", file=sys.stderr, flush=True)
+        sys.exit(1)
     settings = dataclasses.replace(
         settings,
         public_ws_base=worker_public_ws_base(settings.public_ws_base, media_port),
         tts_warm_delay_s=k * WARM_STAGGER_S,
     )
-    app_sock, media_sock = make_sockets(settings.bind_host, settings.port, media_port)
     # create_app installs the media-token redaction filter on the uvicorn loggers; uvicorn's default log config only
     # sets handlers/levels there, it does not remove filters.
     config = uvicorn.Config(
         create_app(settings), lifespan="on", ws_max_size=65536,
         log_level=os.environ.get("LOG_LEVEL", "info").lower())
-    uvicorn.Server(config).run(sockets=[app_sock, media_sock])
+    server = AppPortLastServer(config, settings.bind_host, settings.port)
+    try:
+        server.run(sockets=[media_sock])
+    except OSError as e:  # the shared app port could not be bound
+        print(f"voice-app worker {k}: app port {settings.port} unusable: {e}", file=sys.stderr, flush=True)
+        sys.exit(1)
 
 
 def main() -> int:
     settings = Settings.from_env()
     ctx = multiprocessing.get_context("spawn")
-    procs = [ctx.Process(target=_worker, args=(k, settings), name=f"voice-app-{k}")
+    procs = [ctx.Process(target=_worker, args=(k, settings, os.getpid()), name=f"voice-app-{k}")
              for k in range(settings.workers)]
     stopping = False
 
@@ -90,7 +149,13 @@ def main() -> int:
     signal.signal(signal.SIGTERM, on_signal)
     signal.signal(signal.SIGINT, on_signal)
     for p in procs:
+        if stopping:
+            break
         p.start()
+    if stopping:  # a signal arrived while starting: make sure every started worker is told
+        for p in procs:
+            if p.pid and p.is_alive():
+                os.kill(p.pid, signal.SIGTERM)
     print(f"voice-app launcher: {len(procs)} workers, app port {settings.port}, "
           f"media ports {settings.media_port_base}..{settings.media_port_base + len(procs) - 1}", flush=True)
 
@@ -102,9 +167,14 @@ def main() -> int:
         for p in procs:
             if p.is_alive():
                 p.terminate()
+    deadline = time.monotonic() + JOIN_TIMEOUT_S  # one cap for all workers, not per worker
     for p in procs:
-        p.join(JOIN_TIMEOUT_S)
+        if p.pid:
+            p.join(max(0.0, deadline - time.monotonic()))
+    for p in procs:
         if p.is_alive():
+            print(f"voice-app launcher: killing {p.name} (pid {p.pid}) after {JOIN_TIMEOUT_S:.0f} s",
+                  file=sys.stderr, flush=True)
             p.kill()
             p.join()
     return 0 if stopping else 1

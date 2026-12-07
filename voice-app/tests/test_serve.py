@@ -9,6 +9,7 @@ import socket
 import subprocess
 import sys
 import time
+import urllib.request
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -76,8 +77,24 @@ def test_make_sockets_share_app_port():
             s.close()
 
 
+def healthz_ok(port: int) -> bool:
+    try:
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/healthz", timeout=1) as r:
+            return r.status == 200
+    except OSError:
+        return False
+
+
+def group_gone(pgid: int) -> bool:
+    try:
+        os.killpg(pgid, 0)
+        return False
+    except ProcessLookupError:
+        return True
+
+
 @contextlib.contextmanager
-def launcher(workers: int, tmp_path):
+def launcher(workers: int, tmp_path, wait_ready: bool = True):
     ports = free_ports(workers + 1)
     app_port, base = ports[0], ports[1]
     env = {**os.environ, "WORKERS": str(workers), "PORT": str(app_port), "MEDIA_PORT_BASE": str(base),
@@ -86,15 +103,12 @@ def launcher(workers: int, tmp_path):
     p = subprocess.Popen([sys.executable, "-m", "voice_app.serve"], cwd=VOICE_APP, env=env,
                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True)
     try:
-        deadline = time.monotonic() + 40
-        for port in [app_port] + [base + k for k in range(workers)]:
-            while True:
-                try:
-                    socket.create_connection(("127.0.0.1", port), timeout=0.5).close()
-                    break
-                except OSError:
+        if wait_ready:
+            deadline = time.monotonic() + 40
+            for port in [base + k for k in range(workers)]:  # /healthz answers only once that worker serves
+                while not healthz_ok(port):
                     assert p.poll() is None, "launcher exited during start-up"
-                    assert time.monotonic() < deadline, f"port {port} never came up"
+                    assert time.monotonic() < deadline, f"worker on {port} never became healthy"
                     time.sleep(0.2)
         yield p, app_port, base
     finally:
@@ -161,7 +175,7 @@ def test_launcher_exits_when_a_worker_dies(tmp_path):
         assert p.wait(timeout=5) != 0
         time.sleep(0.2)
         for pid in pids:
-            assert not Path(f"/proc/{pid}").exists() or "Z" in Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1][:3]
+            assert not Path(f"/proc/{pid}").exists()
 
 
 def test_launcher_forwards_sigterm(tmp_path):
@@ -172,3 +186,57 @@ def test_launcher_forwards_sigterm(tmp_path):
         assert p.wait(timeout=12) == 0
         for pid in pids:
             assert not Path(f"/proc/{pid}").exists()
+
+
+def test_workers_exit_when_launcher_is_sigkilled(tmp_path):
+    with launcher(2, tmp_path) as (p, app_port, base):
+        pids = worker_pids(p.pid)
+        assert len(pids) == 2
+        os.kill(p.pid, signal.SIGKILL)  # no chance to clean up: PR_SET_PDEATHSIG must stop the workers
+        p.wait()
+        deadline = time.monotonic() + 5
+        while any(Path(f"/proc/{pid}").exists() for pid in pids):
+            assert time.monotonic() < deadline, "orphaned workers still running"
+            time.sleep(0.1)
+        with pytest.raises(OSError):
+            socket.create_connection(("127.0.0.1", app_port), timeout=1).close()
+
+
+def test_sigterm_during_startup_stops_every_started_worker(tmp_path):
+    with launcher(4, tmp_path, wait_ready=False) as (p, app_port, base):
+        deadline = time.monotonic() + 20
+        while not worker_pids(p.pid):  # the launcher has installed its handlers and begun starting workers
+            assert time.monotonic() < deadline
+            time.sleep(0.01)
+        p.send_signal(signal.SIGTERM)
+        assert p.wait(timeout=12) == 0
+        assert group_gone(p.pid)
+
+
+def test_app_port_listens_only_after_worker_is_serving(tmp_path):
+    with launcher(1, tmp_path, wait_ready=False) as (p, app_port, base):
+        deadline = time.monotonic() + 40
+        while True:
+            try:
+                socket.create_connection(("127.0.0.1", app_port), timeout=0.2).close()
+                break
+            except OSError:
+                assert p.poll() is None and time.monotonic() < deadline
+                time.sleep(0.005)
+        assert healthz_ok(base)  # the moment the shared port accepts, the worker must already be answering
+
+
+def test_media_port_conflict_fails_clearly(tmp_path):
+    with launcher(1, tmp_path, wait_ready=False) as (p, app_port, base):
+        pass  # ports were free; now squat on the media port and start a second launcher on the same ports
+    squat = socket.socket()
+    squat.bind(("127.0.0.1", base))
+    try:
+        env = {**os.environ, "WORKERS": "1", "PORT": str(app_port), "MEDIA_PORT_BASE": str(base),
+               "TTS_PROVIDER": "mock", "CALLS_DIR": str(tmp_path), "DIALOGUE": "confirm_only"}
+        r = subprocess.run([sys.executable, "-m", "voice_app.serve"], cwd=VOICE_APP, env=env, timeout=30,
+                           capture_output=True, text=True, start_new_session=True)
+        assert r.returncode != 0
+        assert f"media port {base} in use" in r.stderr
+    finally:
+        squat.close()
