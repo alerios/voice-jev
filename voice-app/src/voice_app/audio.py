@@ -15,10 +15,12 @@ FRAME_MS = 20
 FRAME_BYTES = 640  # 320 samples * 2 bytes
 
 
-def frames(pcm: bytes) -> Iterator[bytes]:
-    for i in range(0, len(pcm), FRAME_BYTES):
-        f = pcm[i : i + FRAME_BYTES]
-        yield f + b"\x00" * (FRAME_BYTES - len(f))
+def frames(pcm: bytes) -> Iterator[memoryview | bytes]:
+    """640-byte frames as zero-copy slices of `pcm`; only a short last frame is copied (zero padded)."""
+    view = memoryview(pcm)
+    for i in range(0, len(view), FRAME_BYTES):
+        f = view[i : i + FRAME_BYTES]
+        yield f if len(f) == FRAME_BYTES else bytes(f) + b"\x00" * (FRAME_BYTES - len(f))
 
 
 def to_int16(b: bytes) -> np.ndarray:

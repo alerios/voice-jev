@@ -15,14 +15,37 @@ cd engine && uv run uvicorn --factory decision_engine.api:app --port 8088
 cd voice-app
 bash scripts/fetch_models.sh   # required once: Silero VAD model (tests and app fail without it)
 TTS_PROVIDER=gemini DECISION_PROFILE=gemini-default DIALOGUE=confirm_only PUBLIC_WS_BASE=ws://localhost:8100 \
-  uv run uvicorn --factory voice_app.app:create_app --host 127.0.0.1 --port 8100 --ws-max-size 65536
+  uv run uvicorn --factory voice_app.app:create_app --host 127.0.0.1 --port 8100 --ws-max-size 1048576
 ```
+
+### Multi-process mode (W workers)
+
+```bash
+cd voice-app && uv run python -m voice_app.serve   # same env / .env as above
+```
+
+`python -m voice_app.serve` starts `WORKERS` processes (default: number of cores). Every worker serves the whole app on
+`PORT` (8100), shared through `SO_REUSEPORT` so the kernel spreads `/app` connections; worker k also serves the same app
+on its own media port `MEDIA_PORT_BASE + k` (default 8200+k), and puts that port in the `listen` URL it returns, so a
+call's `/media/{token}` socket reaches the worker that owns its `/app` session. `PUBLIC_WS_BASE` keeps its scheme and host;
+only the port is replaced per worker. `BIND_HOST` (default `127.0.0.1`) is the address all ports bind to. `TTS_WARM=1`
+warms every worker, staggered 2 s apart (`TTS_WARM_DELAY_S` is set by the launcher to `k * 2`).
+
+Each process runs one batched VAD (`vad_batch.py`): a dedicated thread does one Silero ONNX run per 32 ms tick over all
+calls (`voiceapp_vad_batches_total`, `voiceapp_vad_chunks_total`, `voiceapp_vad_errors_total`), and one 20 ms playout
+clock (`playout.py`) paces every call's TTS audio.
+
+`/metrics` is per process: scrape each worker on `8200+k` (the shared 8100 answers from a random worker). If any worker
+exits the launcher stops the others and exits 1; SIGTERM/SIGINT stops all workers and exits 0. The single-process
+`uvicorn --factory voice_app.app:create_app --port 8100` command above still works unchanged.
 
 Settings: `DECISION_PROFILE`, `DECISION_ENGINE_URL`, `TTS_PROVIDER` (gemini|cloudflare|mock), `TTS_VOICE`, `DIALOGUE`,
 `DIALOGUE_OUTBOUND` (dialogue for calls whose session:new has `direction: "outbound"`, default `outbound_amd`),
 `PUBLIC_WS_BASE`, `CALLS_DIR` (per-call JSON logs, default `calls/`, gitignored), `TTS_TIMEOUT_S` (TTS HTTP timeout,
-default 8). The app also closes with 1009 any media frame over 64 KiB or /app message over 256 KiB; keep
-`--ws-max-size 65536` on uvicorn so oversized frames are rejected before buffering.
+default 8). The app also closes with 1009 any media frame over 1 MiB or /app message over 256 KiB; keep
+`--ws-max-size 1048576` (1 MiB) on uvicorn so oversized frames are rejected before buffering. With engine VAD each
+utterance arrives as one binary message (32 KB per second of audio, up to 960 KB for 30 s), so a smaller limit
+(for example 64 KiB) closes the call on any answer longer than about 2 s. `python -m voice_app.serve` sets 1 MiB itself.
 
 Load readiness:
 - `TTS_WARM=1` synthesizes every static dialogue prompt (no `{slot}` placeholder, plus the runner's fixed re-prompt,
@@ -51,6 +74,30 @@ Load readiness:
   more than 40 ms late), `voiceapp_tts_warm_done`. Labels are enums only (unknown values become `other`).
 - The call log has `first_prompt_ms` (media socket connect to the first audio frame sent) and `engineCallId` (the
   engine's `session:new` `data.call_id`, empty if absent).
+
+### Engine VAD and playout
+
+Negotiated per call from the `capabilities` object in the engine's first media-socket text frame (call metadata):
+
+- `capabilities.vad: true`: the engine runs the VAD. voice-app re-arms it per turn with a `{"type":"vad",...}` text
+  message (`reset`, `armed`, `endSilenceMs`, `maxUtteranceMs`, `trailingMs`), reacts to its `{"event":"vad"}` speech
+  events (`speechStart`, `speaking` for barge-in, `speechEnd`) and receives exactly one binary clip per utterance,
+  right after the `speechEnd` whose `bytes` equals its length (anything else is counted as a bad frame and dropped).
+  The engine is disarmed (`{"type":"vad","armed":false}`) once a turn has its answer (voice, DTMF or no-input). No
+  Python VAD slot is used for that call.
+- `capabilities.marks: true`: each prompt goes out whole (binary messages of at most 256 KiB) followed by a
+  `{"type":"mark"}`; the engine paces it and answers `played` or `cleared` (after a `killAudio`). A mark not answered
+  within the prompt's play time + 5 s is resolved locally and counted.
+- Either capability absent or false: the Python path is used for it (batched Silero VAD per 20 ms frame, and the
+  20 ms `Pacer` for playout), as before.
+
+The `listen` verb always asks for engine VAD (`vad: {enabled: true, progressMs}`) and a 60 s playout buffer
+(`bidirectionalAudio.maxBufferMs: 60000`).
+Settings: `VAD_TRAILING_MS` (trailing silence kept at the end of each clip; unset = the engine keeps all of it, and every
+turn sends `trailingMs` = that turn's `endSilenceMs`), `ENGINE_VAD_PROGRESS_MS` (interval of `speaking` events,
+default 64). Metrics: `voiceapp_engine_vad_calls_total` (calls that negotiated engine VAD), `voiceapp_utterances_total`
+(clips accepted), `voiceapp_playout_mark_timeouts_total` (marks resolved by the timeout). Engine VAD clips need the
+1 MiB websocket limit above.
 
 ## Dialogue YAML
 
@@ -120,7 +167,7 @@ Wiring:
 cd voice-app
 TTS_PROVIDER=gemini DECISION_PROFILE=gemini-default DIALOGUE=u2_inbound TTS_WARM=1 \
   PUBLIC_WS_BASE=ws://<host>:8100 \
-  uv run uvicorn --factory voice_app.app:create_app --host 0.0.0.0 --port 8100 --ws-max-size 65536
+  uv run uvicorn --factory voice_app.app:create_app --host 0.0.0.0 --port 8100 --ws-max-size 1048576
 ```
 
 TTS providers:

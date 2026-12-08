@@ -11,6 +11,7 @@ nodes:
       noInputMs: 8000
       endSilenceMs: 1500
       maxUtteranceMs: 12000
+      state: "Outbound call: we placed this call and it was just answered. The agent has not spoken yet. Judge who or what is speaking: a live person, a voicemail or answering machine greeting, or a call screening assistant."
       question:
         id: who
         type: choice
@@ -64,6 +65,7 @@ nodes:
       noInputMs: 8000
       endSilenceMs: 1500
       maxUtteranceMs: 12000
+      state: "Outbound call: we placed this call and it was just answered. The agent has not spoken yet. Judge who or what is speaking: a live person, a voicemail or answering machine greeting, or a call screening assistant."
       question:
         id: who2
         type: choice

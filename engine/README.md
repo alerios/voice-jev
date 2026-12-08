@@ -14,6 +14,16 @@ cd engine
 uv sync
 cp ../.env.example ../.env   # fill in only the keys you have; never commit .env
 uv run uvicorn --factory decision_engine.api:app --port 8088
+# several workers (the engine keeps no cross-request state):
+uv run uvicorn --factory decision_engine.api:app --workers $DE_WORKERS --host 0.0.0.0 --port 8088
+```
+
+`http_generic` can spread requests over several servers: set `HTTP_GENERIC_URLS` (comma-separated) or
+`params.urls`; each worker picks the URL with the fewest in-flight requests (ties round-robin) and
+skips a URL for 5 s after a connect failure, retrying once on the next URL. Profile `clef-omni-rig` uses it.
+
+```bash
+export HTTP_GENERIC_URLS=http://rig1:9100/v1/systemone,http://rig2:9100/v1/systemone
 ```
 
 | Route | Purpose |

@@ -1,14 +1,13 @@
 """Silero VAD (ONNX) and a turn detector built on 20 ms frames."""
 from __future__ import annotations
 
-from collections import deque
 from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
 import onnxruntime as ort
 
-from .audio import FRAME_MS, SAMPLE_RATE, to_int16
+from .audio import FRAME_BYTES, FRAME_MS, SAMPLE_RATE, to_int16
 
 CHUNK = 512  # samples per VAD step at 16 kHz
 CONTEXT = 64  # Silero v5 needs the previous 64 samples prepended (as in the official OnnxWrapper)
@@ -47,6 +46,13 @@ class SileroVad:
         self._context = x[-CONTEXT:]
         return float(out[0][0])
 
+    async def aprob(self, chunk: np.ndarray) -> float:
+        return self.prob(chunk)
+
+
+class SlotReleased(Exception):
+    """The VAD slot was released (call ending) while its chunk was pending. Re-exported by vad_batch."""
+
 
 @dataclass(frozen=True)
 class SpeechStart:
@@ -70,7 +76,7 @@ VadEvent = SpeechStart | SpeechContinues | SpeechEnd
 class TurnDetector:
     def __init__(
         self,
-        vad: SileroVad,
+        vad,
         start_ms: int = 200,
         end_silence_ms: int = 600,
         pre_roll_ms: int = 300,
@@ -86,7 +92,9 @@ class TurnDetector:
 
     def reset(self) -> None:
         self.vad.reset()
-        self._buf = np.empty(0, dtype=np.int16)
+        self._epoch = getattr(self, "_epoch", 0) + 1  # an afeed awaiting a probability drops its stale result
+        self._buf = np.empty(CHUNK + FRAME_BYTES // 2, dtype=np.int16)  # leftover (< CHUNK) + one frame
+        self._fill = 0
         self._ring = bytearray(self._pre_roll_bytes)  # zero-padded so pre_roll is always full length
         self._t = 0.0  # ms of audio consumed by the VAD
         self.last_voiced_ms: float | None = None  # audio time at the end of the last voiced chunk
@@ -100,18 +108,50 @@ class TurnDetector:
         """Audio time (ms) consumed by the VAD since the last reset."""
         return self._t
 
-    def feed(self, frame: bytes) -> list[VadEvent]:
-        events: list[VadEvent] = []
+    def _ingest(self, frame: bytes) -> None:
         self._ring += frame
         del self._ring[: len(self._ring) - self._pre_roll_bytes]
-        self._buf = np.concatenate([self._buf, to_int16(frame)])
-        while self._buf.size >= CHUNK:
-            chunk, self._buf = self._buf[:CHUNK], self._buf[CHUNK:]
-            self._t += CHUNK_MS
-            voiced = self.vad.prob(chunk.astype(np.float32) / 32768.0) >= self.threshold
-            if voiced:
-                self.last_voiced_ms = self._t
-            events += self._step(voiced)
+        x = to_int16(frame)
+        need = self._fill + x.size
+        if need > self._buf.size:  # frames larger than one 20 ms frame: grow once
+            self._buf = np.concatenate([self._buf[: self._fill], np.empty(need - self._fill, dtype=np.int16)])
+        self._buf[self._fill : need] = x
+        self._fill = need
+
+    def _next_chunk(self) -> np.ndarray | None:
+        if self._fill < CHUNK:
+            return None
+        chunk = self._buf[:CHUNK].astype(np.float32) / 32768.0
+        self._buf[: self._fill - CHUNK] = self._buf[CHUNK : self._fill]
+        self._fill -= CHUNK
+        self._t += CHUNK_MS
+        return chunk
+
+    def _after(self, prob: float) -> list[VadEvent]:
+        voiced = prob >= self.threshold
+        if voiced:
+            self.last_voiced_ms = self._t
+        return self._step(voiced)
+
+    def feed(self, frame: bytes) -> list[VadEvent]:
+        events: list[VadEvent] = []
+        self._ingest(frame)
+        while (chunk := self._next_chunk()) is not None:
+            events += self._after(self.vad.prob(chunk))
+        return events
+
+    async def afeed(self, frame: bytes) -> list[VadEvent]:
+        events: list[VadEvent] = []
+        epoch = self._epoch
+        self._ingest(frame)
+        while (chunk := self._next_chunk()) is not None:
+            try:
+                p = await self.vad.aprob(chunk)
+            except SlotReleased:
+                return []  # the call is ending
+            if epoch != self._epoch:
+                return events  # reset while the chunk was in flight: the result belongs to the old turn
+            events += self._after(p)
         return events
 
     def _step(self, voiced: bool) -> list[VadEvent]:

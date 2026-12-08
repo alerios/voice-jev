@@ -65,3 +65,11 @@ local-generic:
   params:
     # url defaults to HTTP_GENERIC_URL; set api_key_env to send a Bearer token
     max_questions: 64
+
+clef-omni-rig:
+  # Clef-omni on several Clef servers; the URLs come from HTTP_GENERIC_URLS (comma-separated).
+  provider: http_generic
+  model: clef-omni
+  params:
+    max_seconds: 300
+    timeout_s: 60

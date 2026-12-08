@@ -30,13 +30,14 @@ from .runtime.runner import Runner, static_prompts
 from .tts import CachedTts, make_tts, warm
 from .turns import Turn, TurnEngine
 from .vad import SileroVad, TurnDetector
+from .vad_batch import VadBatcher
 
 log = logging.getLogger("voice_app.app")
 
 MODEL = Path(__file__).resolve().parents[2] / "models" / "silero_vad.onnx"
 SUBPROTOCOL = "ws.jambonz.org"
 _DIALOGUE_NAME = re.compile(r"[A-Za-z0-9_]+")
-MAX_MEDIA_BYTES = 64 * 1024  # a 20 ms frame is 640 bytes
+MAX_MEDIA_BYTES = 1 << 20  # a 20 ms frame is 640 bytes; an engine-VAD utterance (30 s max) is 960 KB
 MAX_APP_TEXT = 256 * 1024
 TRANSFER_TIMEOUT_S = 5.0
 TRANSFER_ATTEMPTS = 3  # the first POST plus up to 2 retries, only after an ambiguous outcome
@@ -88,6 +89,7 @@ class Deps:
     tts: Any = None
     decide: Any = None
     vad_session: Any = None
+    vad_batcher: Any = None  # None = build one on the shared session
 
 
 class RedactMediaToken(logging.Filter):
@@ -138,6 +140,10 @@ class WsMedia:
         if self.ws is not None and not self.closed:
             await self.ws.send_text('{"type":"killAudio"}')
 
+    async def send_text(self, obj: dict) -> None:
+        if self.ws is not None and not self.closed:
+            await self.ws.send_text(json.dumps(obj, separators=(",", ":")))
+
     async def close(self, code: int = 1000) -> None:
         if self.ws is None or self.closed:
             return
@@ -155,6 +161,7 @@ class CallContext:
         self.log: CallLog | None = None
         self.runner: Runner | None = None
         self.engine: TurnEngine | None = None
+        self.vad_slot = None  # this call's VadSlot; released once in finish()
         self.turns: asyncio.Queue[Turn] = asyncio.Queue()
         self.pump: asyncio.Task | None = None
         self.timer: asyncio.Task | None = None
@@ -162,6 +169,8 @@ class CallContext:
         self.end_reason: str | None = None
         self.started = False
         self.bad_frames = 0
+        self.engine_vad = False  # the engine offered VAD on this call (first metadata frame)
+        self.expect_utterance: int | None = None  # bytes of the utterance that must follow a speechEnd
         self.settings: Settings | None = None  # set by session:new; read for the transfer webhook
         self.sip_headers: dict = {}  # session:new data.sip.headers
         self.transferred = False
@@ -290,18 +299,44 @@ class CallContext:
             await self.runner.abort(reason)  # no-op if the runner already closed the log itself
         elif self.log is not None:
             self.log.close(reason)
+        if self.vad_slot is not None:
+            self.vad_slot.release()
         await self.media.close(1000)
 
+    async def on_vad_event(self, ev: dict) -> None:
+        if ev.get("type") == "speechEnd":
+            b = ev.get("bytes")
+            self.expect_utterance = b if isinstance(b, int) and not isinstance(b, bool) and b >= 0 else None
+        else:
+            self.expect_utterance = None
+        if not self.transferred:
+            await self.engine.on_vad_event(ev)
+
     async def feed_media(self, data: bytes) -> None:
-        """Re-chunk to exact 640-byte frames; counts frames of any other size."""
+        """Re-chunk to exact 640-byte frames; counts frames of any other size. With engine VAD a binary
+        message is an utterance: accepted only right after a speechEnd whose `bytes` equals its length."""
         if self.transferred:
             return  # transferred: the dialogue is over, just keep the stream open
+        if self.engine_vad:
+            expected, self.expect_utterance = self.expect_utterance, None
+            if expected is None or expected != len(data):
+                self.bad_frames += 1
+                self.engine.on_clip_dropped()
+                return
+            if self.registry.metrics is not None:
+                self.registry.metrics.inc("voiceapp_utterances_total")
+            await self.engine.on_utterance(data)
+            return
         if len(data) != FRAME_BYTES:
             self.bad_frames += 1
         self._buf += data
-        while len(self._buf) >= FRAME_BYTES:
-            frame = bytes(self._buf[:FRAME_BYTES])
-            del self._buf[:FRAME_BYTES]
+        n = len(self._buf) - len(self._buf) % FRAME_BYTES
+        if n == 0:
+            return
+        with memoryview(self._buf) as view:
+            chunks = [bytes(view[i : i + FRAME_BYTES]) for i in range(0, n, FRAME_BYTES)]  # one copy per frame
+        del self._buf[:n]
+        for frame in chunks:
             await self.engine.feed_audio(frame)
 
 
@@ -379,6 +414,8 @@ def create_app(settings: Settings | None = None, deps: Deps | None = None) -> Fa
     async def run_warm(tts) -> None:
         """Background: never blocks readiness, never raises. Calls arriving meanwhile share in-flight synths."""
         try:
+            if settings.tts_warm_delay_s > 0:
+                await asyncio.sleep(settings.tts_warm_delay_s)  # staggered across workers
             prompts = list(dict.fromkeys(
                 static_prompts(get_dialogue(settings.dialogue)) + static_prompts(get_dialogue(settings.dialogue_outbound))
             ))
@@ -416,7 +453,10 @@ def create_app(settings: Settings | None = None, deps: Deps | None = None) -> Fa
         else:
             metrics.set("voiceapp_tts_warm_done", 1)
         session = deps.vad_session or SileroVad.load_session(MODEL)  # ONE shared ONNX session
+        batcher = deps.vad_batcher or VadBatcher(session, metrics=metrics)
+        await batcher.start()
         app.state.tts, app.state.decide, app.state.vad_session = tts, decide, session
+        app.state.vad_batcher = batcher
         try:
             yield
         finally:
@@ -424,6 +464,7 @@ def create_app(settings: Settings | None = None, deps: Deps | None = None) -> Fa
                 warm_task.cancel()
                 await asyncio.gather(warm_task, return_exceptions=True)
             await registry.shutdown()
+            await batcher.aclose()
             for h in (http, decide_http):
                 if h is not None:
                     await h.aclose()
@@ -469,10 +510,12 @@ def create_app(settings: Settings | None = None, deps: Deps | None = None) -> Fa
             dlg = get_dialogue(settings.dialogue_outbound if outbound else settings.dialogue)
         engine_call_id = data.get("call_id") if isinstance(data.get("call_id"), str) else ""
         ctx.log = CallLog(settings.calls_dir, call_sid, engine_call_id)
-        detector = TurnDetector(SileroVad(session=app.state.vad_session))
+        ctx.vad_slot = app.state.vad_batcher.slot()
+        detector = TurnDetector(ctx.vad_slot)
         ctx.engine = TurnEngine(
             ctx.media, app.state.tts, app.state.decide, detector, settings.tts_voice,
             on_result=lambda r: ctx.runner.on_result(r), metrics=metrics,
+            vad_trailing_ms=settings.vad_trailing_ms,
         )
         ctx.media.on_first_audio = lambda ms: ctx.log.set(first_prompt_ms=ms)
         caller = data.get("from") if isinstance(data.get("from"), str) else ""
@@ -489,12 +532,16 @@ def create_app(settings: Settings | None = None, deps: Deps | None = None) -> Fa
         return ctx
 
     def listen_action(token: str) -> dict:
+        vad: dict = {"enabled": True, "progressMs": settings.engine_vad_progress_ms}
+        if settings.vad_trailing_ms is not None:  # else omitted: the engine keeps all of the ending silence
+            vad["trailingMs"] = settings.vad_trailing_ms
         return {
             "verb": "listen",
             "url": f"{settings.public_ws_base}/media/{token}",
             "sampleRate": 16000,
             "mixType": "mono",
-            "bidirectionalAudio": {"enabled": True, "streaming": True, "sampleRate": 16000},
+            "bidirectionalAudio": {"enabled": True, "streaming": True, "sampleRate": 16000, "maxBufferMs": 60000},
+            "vad": vad,
             "passDtmf": True,
             "actionHook": "voicejev",
         }
@@ -589,10 +636,28 @@ def create_app(settings: Settings | None = None, deps: Deps | None = None) -> Fa
                             ctx.started = True
                             if ctx.timer is not None:
                                 ctx.timer.cancel()
+                            caps = _json(msg["text"]).get("capabilities")
+                            if isinstance(caps, dict) and caps.get("vad") is True:
+                                ctx.engine_vad = True
+                                ctx.engine.engine_vad = True
+                                metrics.inc("voiceapp_engine_vad_calls_total")
+                                if ctx.vad_slot is not None:  # the engine segments: no Python VAD row for this call
+                                    ctx.vad_slot.release()
+                                    ctx.vad_slot = None
+                            if isinstance(caps, dict) and caps.get("marks") is True:
+                                ctx.engine.use_engine_playout()
                             ctx.pump = asyncio.get_running_loop().create_task(ctx._pump())
                             await ctx.runner.start()
                         else:
                             ev = _json(msg["text"])
+                            if ev.get("event") == "mark":  # not a vad event: must not disturb a pending clip
+                                if isinstance(ev.get("name"), str) and isinstance(ev.get("state"), str):
+                                    ctx.engine.on_mark(ev["name"], ev["state"])
+                            elif ctx.engine_vad:
+                                if ev.get("event") == "vad":
+                                    await ctx.on_vad_event(ev)
+                                else:
+                                    ctx.expect_utterance = None
                             if ev.get("event") == "dtmf" and isinstance(ev.get("dtmf"), str):
                                 await ctx.engine.feed_dtmf(ev["dtmf"])
                 except Exception:
@@ -601,6 +666,8 @@ def create_app(settings: Settings | None = None, deps: Deps | None = None) -> Fa
             pass
         finally:
             ctx.media.closed = True
+            if ctx.engine is not None:
+                ctx.engine.on_media_closed()
             await ctx.finish("media_closed")
 
     return app

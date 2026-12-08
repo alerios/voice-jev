@@ -82,7 +82,8 @@ def test_session_new_acks_listen_16k(tmp_path):
         assert ack["type"] == "ack" and ack["msgid"] == "m1"
         a = ack["data"][0]
         assert a["verb"] == "listen" and a["sampleRate"] == 16000 and a["mixType"] == "mono"
-        assert a["bidirectionalAudio"] == {"enabled": True, "streaming": True, "sampleRate": 16000}
+        assert a["bidirectionalAudio"] == {"enabled": True, "streaming": True, "sampleRate": 16000, "maxBufferMs": 60000}
+        assert a["vad"]["enabled"] is True
         assert a["passDtmf"] is True and a["actionHook"] == "voicejev"
         assert a["url"].startswith("ws://localhost:8100/media/") and len(token_of(ack)) >= 20
 
@@ -398,7 +399,7 @@ def test_oversized_media_frame_closes_1009(tmp_path):
         tok = token_of(new_session(ws))
         with c.websocket_connect(f"/media/{tok}") as m:
             m.send_text("{}")
-            m.send_bytes(b"\x00" * (64 * 1024 + 1))
+            m.send_bytes(b"\x00" * ((1 << 20) + 1))
             deadline = time.monotonic() + 5
             code = None
             while time.monotonic() < deadline:

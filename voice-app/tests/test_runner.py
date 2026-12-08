@@ -6,7 +6,7 @@ import pytest
 from voice_app.runtime import dialogue as dlg
 from voice_app.runtime.backends import Appointments
 from voice_app.runtime.calllog import CallLog
-from voice_app.runtime.runner import Runner
+from voice_app.runtime.runner import Runner, static_prompts
 from voice_app.turns import Decision, TurnEnded
 
 
@@ -690,6 +690,54 @@ def test_outbound_amd_who_nodes_wait_for_long_pauses():
         assert d.nodes[nid].listen.endSilenceMs == 1500
     assert all(n.listen.endSilenceMs is None for k, n in d.nodes.items()
                if n.listen and k not in ("who", "who2"))
+
+
+def test_static_prompts_include_slot_lines_for_fixed_slot():
+    p = static_prompts(dlg.load("outbound_amd"))
+    assert "Hi, this is the clinic calling about your appointment. So Friday at 2pm. Shall I book it?" in p
+    assert "Hi, this is the clinic calling about your appointment on Friday at 2pm. Please call us back to confirm. Thank you." in p
+    assert "Done, you are booked for Friday at 2pm." in p
+    assert not any("{" in s for s in p)
+
+
+def test_static_prompts_skip_slot_lines_without_fixed_slot(tmp_path):
+    p = tmp_path / "noslot.yaml"
+    p.write_text(
+        "start: a\nnodes:\n"
+        "  a: {say: ['Offer {slot} now.'], next: b}\n"
+        "  b: {say: ['Bye {slot} {date}.'], action: end_call}\n"
+    )
+    assert not any("{" in s or "slot" in s for s in static_prompts(dlg.load(str(p))))
+
+
+async def test_listen_state_overrides_generated_state(tmp_path):
+    h = await _amd(tmp_path)
+    assert h.turn.listen.state == (
+        "Outbound call: we placed this call and it was just answered. The agent has not spoken yet. "
+        "Judge who or what is speaking: a live person, a voicemail or answering machine greeting, "
+        "or a call screening assistant."
+    )
+    await h.say("screener", 0.9)
+    await h.runner.on_result(TurnEnded(turnId=h.turn.turnId, action=None))  # screener_say finishes speaking
+    assert h.turn.listen is not None
+    assert h.turn.listen.state == h.runner.dialogue.nodes["who2"].listen.state
+
+
+async def test_listen_state_defaults_to_generated_text(tmp_path):
+    h = Harness(tmp_path)
+    await h.runner.start()
+    assert h.turn.listen.state == "Agent asked: 'How can I help with your appointment today?'"
+
+
+def test_listen_state_must_be_a_string(tmp_path):
+    p = tmp_path / "state.yaml"
+    p.write_text(
+        "start: a\nnodes:\n"
+        "  a:\n    listen:\n      mode: silence\n      silenceMs: 1200\n      state: 3\n    next: b\n"
+        "  b: {say: ['Bye'], action: end_call}\n"
+    )
+    with pytest.raises(dlg.DialogueError, match="valid string"):
+        dlg.load(str(p))
 
 
 async def test_amd_decide_error_on_who_ends_unknown(tmp_path):

@@ -258,8 +258,8 @@ class Runner:
                 extra["endSilenceMs"] = spec.endSilenceMs
             if spec.maxUtteranceMs is not None:
                 extra["maxUtteranceMs"] = spec.maxUtteranceMs
-            state = (f"Agent asked: '{' '.join(self._fmt(s) for s in node.say)}'" if node.say
-                     else "Call just connected; nothing has been said yet.")
+            state = spec.state or (f"Agent asked: '{' '.join(self._fmt(s) for s in node.say)}'" if node.say
+                                   else "Call just connected; nothing has been said yet.")
             turn.listen = Listen(
                 mode=spec.mode,
                 windowMs=spec.windowMs,
@@ -302,13 +302,20 @@ FIXED_PROMPTS = (TRANSFER_SAY, DEFAULT_PROMPT_REPEAT, NO_INPUT_REPEAT, "Goodbye.
 
 
 def static_prompts(dialogue: Dialogue) -> list[str]:
-    """Every string the runner can say for `dialogue` that has no {placeholder}, deduplicated, in order."""
+    """Every string the runner can say for `dialogue` that is fixed up front (no {placeholder}, or only {slot}
+    when the dialogue has a fixed slot), formatted, deduplicated, in order."""
     out: list[str] = []
     cands = list(FIXED_PROMPTS)
     for n in dialogue.nodes.values():
         cands += n.say
         cands += [o.ack for o in n.options.values() if o.ack]
     for s in cands:
-        if s and not _PLACEHOLDER.search(s) and s not in out:
-            out.append(s)
+        if not s:
+            continue
+        holes = set(_PLACEHOLDER.findall(s))
+        if holes and not (dialogue.slot and holes == {"{slot}"}):
+            continue  # any other placeholder: only known at call time
+        text = s.format_map({"slot": dialogue.slot}) if holes else s
+        if text not in out:
+            out.append(text)
     return out

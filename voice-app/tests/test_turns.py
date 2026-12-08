@@ -516,3 +516,37 @@ async def test_default_end_silence_splits_at_the_gap(h):
     n, calls = await _person_decisions(h)
     assert len(calls) == 1
     assert len(calls[0][1]) < n * 0.8  # finalized at the gap: only the first phrase
+
+
+async def test_silence_path_ignores_stale_run_after_afeed_await(h):
+    gate = asyncio.Event()
+    real = h.engine._det.vad
+
+    class GatedVad:
+        reset = staticmethod(real.reset)
+
+        async def aprob(self, chunk):
+            await gate.wait()
+            return 0.0
+
+    await h.engine.start(silence_turn(silenceMs=10, maxWaitMs=60000))
+    for _ in range(100):
+        run = h.engine._run
+        if run is not None and run.listen_t0 is not None:
+            break
+        await asyncio.sleep(0.01)
+    assert run is not None and run.listen_t0 is not None
+    h.engine._det.vad = GatedVad()
+    fs = list(frames(b"\x00" * 2 * 16000))
+    t = asyncio.ensure_future(_feed_n(h, fs, 26))  # the 26th frame completes a chunk, whose probability then waits on the gate
+    await asyncio.sleep(0.05)
+    run.finalized = True  # a result / barge-in lands while the chunk is in flight
+    gate.set()
+    await t
+    await asyncio.sleep(0.05)
+    assert h.results == []  # no stale silence decision
+
+
+async def _feed_n(h, fs, n):
+    for f in fs[:n]:
+        await h.engine.feed_audio(f)
