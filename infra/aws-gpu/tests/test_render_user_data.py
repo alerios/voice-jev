@@ -141,3 +141,9 @@ def test_gpu_mode_script_pins_each_gpu_and_ports(tmp_path):
     subprocess.run(["bash", str(p), "1"], capture_output=True, text=True, env={"PATH": f"{bindir}:{os.environ['PATH']}"}, check=True)
     assert len([ln for ln in calls.read_text().splitlines() if "enable" in ln]) == 3
     assert not (etc / "gpu-8003.env").exists()
+
+
+@pytest.mark.parametrize("key,bad", [("REPO", "x; rm -rf /"), ("REV", "abc$(id)"), ("PY", "3.12; id")])
+def test_repo_rev_py_are_validated(key, bad):
+    with pytest.raises(SystemExit, match=key):
+        r.render({**BASE, key: bad})

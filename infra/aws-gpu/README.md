@@ -148,9 +148,11 @@ What to record per configuration: max decisions/s at p95 <= 300 ms (`find-max`),
 | 2 replicas on one GPU | - | - | does not fit: one model uses 62.6 GB of the 96 GB |
 
 - GPU time is about 165 ms per decision whatever the clip length (2.8 s to 30 s), so one GPU serves about 5.5-6 decisions/s.
-- Batching triples throughput, but padding changes the probabilities of rows that share a batch with longer ones, beyond the 0.01
-  parity rule, so it stays off (`CLEF_MODE=lock`, the default). Batched rows run alone match the baseline.
-- Scale-out is one server per GPU (`CLEF_GPUS`): about 24 GPUs for 2,000 concurrent calls at one decision per 15 s call.
+- Batching raises throughput up to 3x, but only at p95 425-1012 ms (above the 300 ms target), and rows that share a batch with longer
+  ones drift up to 0.11, beyond the 0.01 parity rule, so it stays off (`CLEF_MODE=lock`, the default). Batched rows run alone match
+  the baseline. The cause was not investigated; a padding or attention-mask issue in the batched path is more likely than bf16 noise.
+- Scale-out is one server per GPU (`CLEF_GPUS`): 2,000 concurrent calls at one decision per 15 s call need at least 24 GPUs at
+  100% utilisation (a lower bound with no queueing headroom; about 35 at 70%).
 
 ### Tests (CPU, no GPU)
 

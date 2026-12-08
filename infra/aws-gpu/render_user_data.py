@@ -63,6 +63,9 @@ def render(env: dict) -> str:
             lines.append(f"CLEF_GPUS={gpus}")
     elif replicas != 1 or mode != "lock" or gpus:
         raise SystemExit("CLEF_REPLICAS / CLEF_MODE / CLEF_GPUS only apply to MODEL=clef-omni")
+    for name, pat in (("REPO", r"[\w.-]+/[\w.-]+"), ("REV", r"[0-9a-f]{40}"), ("PY", r"3\.\d+")):
+        if not re.fullmatch(pat, env.get(name) or ""):
+            raise SystemExit(f"{name} must match {pat}, got {env.get(name)!r}")
     t = (HERE / "user-data.sh.tpl").read_text()
     subs = {"__TTL_MIN__": str(_int(env, "TTL_MIN", "120", 1, 10**5)), "__MODEL_NAME__": model,
             "__MODEL_REPO__": env["REPO"], "__REVISION__": env["REV"], "__PYTHON__": env["PY"],
