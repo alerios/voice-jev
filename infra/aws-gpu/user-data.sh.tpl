@@ -21,19 +21,51 @@ uv pip install -p .venv "huggingface_hub[hf_xet]==0.36.0"
 HF_XET_HIGH_PERFORMANCE=1 .venv/bin/hf download __MODEL_REPO__ --revision __REVISION__ --local-dir "$M"
 __PIP_INSTALL__
 
-echo "__SERVER_B64__" | base64 -d > /opt/models/server.py
-cat > /etc/systemd/system/decision-model.service <<UNIT
+mkdir -p /opt/models/app
+echo "__SERVER_B64__" | base64 -d | tar xz -C /opt/models/app   # server.py (+ clef_batcher.py for clef-omni)
+mv /opt/models/app/* /opt/models/ && rmdir /opt/models/app
+
+# Server settings (CLEF_* are read by clef_server.py; decibel ignores them). CLEF_BIND stays 127.0.0.1 unless up.sh
+# was given RIG_SG_ID, in which case it is 0.0.0.0 and the security group admits only that rig security group.
+mkdir -p /etc/voice-jev && cat > /etc/voice-jev/model.env <<'ENVFILE'
+MODEL_DIR=/opt/models/__MODEL_NAME__
+DECIBEL_DIR=/opt/models/__MODEL_NAME__
+__SERVER_ENV__
+ENVFILE
+
+# One template unit: decision-model@<port>. Replica i listens on 8000+i.
+cat > /etc/systemd/system/decision-model@.service <<'UNIT'
 [Unit]
-Description=Decision model System One server (voice-jev test): __MODEL_NAME__
+Description=Decision model System One server (voice-jev test): __MODEL_NAME__ on port %i
 After=network-online.target
 [Service]
 WorkingDirectory=/opt/models
-Environment=MODEL_DIR=$M
-Environment=DECIBEL_DIR=$M
-ExecStart=/opt/models/.venv/bin/uvicorn server:app --host 127.0.0.1 --port 8000
+EnvironmentFile=/etc/voice-jev/model.env
+Environment=CLEF_PORT=%i
+ExecStart=/opt/models/.venv/bin/uvicorn server:app --host ${CLEF_BIND} --port %i
 Restart=on-failure
 [Install]
 WantedBy=multi-user.target
 UNIT
-systemctl daemon-reload && systemctl enable --now decision-model.service
+systemctl daemon-reload
+
+REPLICAS=__REPLICAS__
+FORCE=__REPLICAS_FORCE__
+[ "__MPS__" = "1" ] && nvidia-cuda-mps-control -d || true
+gpu_used() { nvidia-smi --query-gpu=memory.used --format=csv,noheader,nounits | head -1; }
+gpu_free() { nvidia-smi --query-gpu=memory.free --format=csv,noheader,nounits | head -1; }
+BASE_USED=$(gpu_used); PER_MB=0
+for i in $(seq 0 $((REPLICAS-1))); do
+  PORT=$((8000+i))
+  if [ "$i" -gt 0 ] && [ "$FORCE" != "1" ]; then   # K up to what GPU memory allows, measured from replica 0
+    NEED=$((PER_MB + PER_MB/10 + 2048))
+    if [ "$(gpu_free)" -lt "$NEED" ]; then
+      echo "replica $i NOT started: GPU free $(gpu_free) MiB < $NEED MiB (replica 0 took $PER_MB MiB). Stopping at $i replica(s)."
+      break
+    fi
+  fi
+  systemctl enable --now decision-model@$PORT.service
+  for _ in $(seq 1 360); do curl -sf -m 3 localhost:$PORT/healthz >/dev/null && break; sleep 5; done   # load replicas one by one (host RAM)
+  [ "$i" -eq 0 ] && PER_MB=$(( $(gpu_used) - BASE_USED ))
+done
 echo "voice-jev setup done $(date -u +%FT%TZ)"
