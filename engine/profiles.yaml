@@ -75,7 +75,7 @@ clef-omni-rig:
     timeout_s: 60
 
 qwen-audio-jev-hf:
-  # Qwen-Audio-3.1-Jev (~35B MoE) via the FunAudioLLM Hugging Face Space (ZeroGPU quota; HF_TOKEN needed).
+  # Qwen-Audio-3.1-Jev (~35B MoE) via the FunAudioLLM Hugging Face Space (ZeroGPU quota; HF_TOKEN raises it).
   # Weights CC BY-NC-SA 4.0: evaluation only. Choice, noul and score are all native (one call per question).
   # `space` may be an id or a URL; set option_order: reversed to reverse the choice candidates.
   provider: qwen_audio_jev

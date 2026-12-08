@@ -11,7 +11,6 @@ The Space may be an id ("FunAudioLLM/qwen-audio-jev") or a URL; `api_name` picks
 from __future__ import annotations
 
 import asyncio
-import os
 import tempfile
 import threading
 import time
@@ -19,6 +18,7 @@ from concurrent.futures import TimeoutError as FutureTimeout
 
 from ..models import Question
 from .base import Capabilities, CostModel, ProviderError, ProviderResult, UnsupportedError
+from .http import hf_token_for, is_hf_space
 
 VENDOR = "qwen_audio_jev"
 SPACE = "FunAudioLLM/qwen-audio-jev"
@@ -95,7 +95,8 @@ class QwenAudioJevProvider:
         self.capabilities = Capabilities(
             native_types=frozenset({"choice", "noul", "score"}), max_questions=1,
             min_seconds=float(params.get("min_seconds", 0.3)), max_seconds=float(params.get("max_seconds", 30)),
-            accepts_state=False, self_hosted=False, data_leaves_network=True, max_options=MAX_OPTIONS,
+            accepts_state=False, self_hosted=not is_hf_space(self.model), data_leaves_network=is_hf_space(self.model),
+            max_options=MAX_OPTIONS,
         )
         self.cost = CostModel()  # free Space (ZeroGPU quota / CPU), no per-token price
         self.client_factory = self._connect
@@ -105,7 +106,7 @@ class QwenAudioJevProvider:
     def _connect(self):
         from gradio_client import Client  # lazy: heavy, and only the Space-backed providers need it
 
-        return Client(self.model, token=os.environ.get("HF_TOKEN") or None, verbose=False)
+        return Client(self.model, token=hf_token_for(self.model), verbose=False)  # HF_TOKEN only to Hugging Face, over HTTPS
 
     def _get_client(self):
         with self._lock:

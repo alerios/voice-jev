@@ -195,3 +195,48 @@ def test_profiles_exist():
     for name in ("qwen-audio-jev-hf", "qwen-audio-jev-tiny-hf"):
         assert profiles[name].provider == "qwen_audio_jev"
     assert profiles["qwen-audio-jev-tiny-hf"].params["api_name"] == "/decide_tiny"
+
+
+class RecordingClient:
+    def __init__(self, src, token=None, verbose=True):
+        self.src, self.token = src, token
+
+
+@pytest.mark.parametrize("space,sends", [
+    ("FunAudioLLM/qwen-audio-jev", True),
+    ("https://funaudiollm-qwen-audio-jev.hf.space", True),
+    ("https://huggingface.co/spaces/FunAudioLLM/qwen-audio-jev", True),
+    ("http://127.0.0.1:7860", False),                       # self-hosted box over plain HTTP
+    ("http://funaudiollm-qwen-audio-jev.hf.space", False),  # Hugging Face host, but not HTTPS
+    ("https://example.com/qwen", False),                    # any other host
+    ("https://hf.space.example.com", False),
+])
+def test_hf_token_goes_only_to_hugging_face_over_https(monkeypatch, space, sends):
+    import gradio_client
+    monkeypatch.setattr(gradio_client, "Client", RecordingClient)
+    monkeypatch.setenv("HF_TOKEN", "test-token-value")
+    c = build_provider("qwen_audio_jev", None, {"space": space})._connect()
+    assert c.src == space and c.token == ("test-token-value" if sends else False)
+
+
+def test_unset_hf_token_sends_no_saved_login_token(monkeypatch):
+    import gradio_client
+    monkeypatch.setattr(gradio_client, "Client", RecordingClient)
+    monkeypatch.delenv("HF_TOKEN", raising=False)
+    assert build_provider("qwen_audio_jev", None, {})._connect().token is False  # False, never None
+    assert build_provider("duplexjev", None, {})._connect().token is False
+
+
+def test_duplexjev_token_scoped_too(monkeypatch):
+    import gradio_client
+    monkeypatch.setattr(gradio_client, "Client", RecordingClient)
+    monkeypatch.setenv("HF_TOKEN", "test-token-value")
+    assert build_provider("duplexjev", None, {})._connect().token == "test-token-value"
+    assert build_provider("duplexjev", "http://127.0.0.1:7860", {})._connect().token is False
+
+
+def test_capabilities_follow_where_the_space_runs():
+    hf = build_provider("qwen_audio_jev", None, {}).capabilities
+    local = build_provider("qwen_audio_jev", None, {"space": "http://127.0.0.1:7860"}).capabilities
+    assert (hf.self_hosted, hf.data_leaves_network) == (False, True)
+    assert (local.self_hosted, local.data_leaves_network) == (True, False)

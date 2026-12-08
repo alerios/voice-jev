@@ -9,7 +9,6 @@ The hosted trial API in mainland China is deliberately not supported.
 from __future__ import annotations
 
 import asyncio
-import os
 import re
 import tempfile
 import threading
@@ -18,6 +17,7 @@ from concurrent.futures import TimeoutError as FutureTimeout
 
 from ..models import Question
 from .base import Capabilities, CostModel, ProviderError, ProviderResult, UnsupportedError
+from .http import hf_token_for
 
 VENDOR = "duplexjev"
 SPACE = "BitKnight/DuplexJev"
@@ -114,7 +114,7 @@ class DuplexJevProvider:
     def _connect(self):
         from gradio_client import Client  # imported lazily: heavy, and only this provider needs it
 
-        return Client(self.model, token=os.environ.get("HF_TOKEN") or None, verbose=False)
+        return Client(self.model, token=hf_token_for(self.model), verbose=False)  # HF_TOKEN only to Hugging Face, over HTTPS
 
     def _get_client(self):
         with self._lock:
