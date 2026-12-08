@@ -19,15 +19,17 @@ GROUPS = {
     "Hosted API": ["Gemini Decision 1", "Cloudflare Clef-omni"],
     "Free trial API": ["DuplexJev-32B-Para"],
     "Self-hosted, AWS GPU": ["Decagon Decibel-30B-A3B", "shlv/AudioJev-3B", "Clef-omni, self-hosted"],
+    "Hugging Face Space": ["Qwen-Audio-3.1-Jev", "Qwen-Audio-3.1-Jev-Tiny"],
+    "Local CPU": ["Jev-Tiny, local CPU"],
 }
 CLEF_API, CLEF_SELF = "Cloudflare Clef-omni", "Clef-omni, self-hosted"
 THEMES = {
     "light": dict(bg="#ffffff", ink="#191919", ink2="#5c5c5c", ink3="#8a8a8a", grid="#e9e9ec",
                   zone="#e8f3fb", zone_ink="#2b6cb0",
-                  series=["#257de0", "#f47230", "#00b894"]),
+                  series=["#257de0", "#f47230", "#00b894", "#8e5bd9", "#c2255c"]),
     "dark": dict(bg="#141619", ink="#efefef", ink2="#a9a9a9", ink3="#7d7d7d", grid="#2a2d33",
                  zone="#16283a", zone_ink="#7fb3ea",
-                 series=["#338ced", "#e76624", "#00a888"]),
+                 series=["#338ced", "#e76624", "#00a888", "#9d70e0", "#d6336c"]),
 }
 # Label placement per point: (dx, dy, anchor) in px from the dot, hand-set to avoid collisions.
 LABEL = {
@@ -38,11 +40,14 @@ LABEL = {
     "DuplexJev-32B-Para": (18, 34, "start"),
     "Decagon Decibel-30B-A3B": (-18, -42, "end"),
     "shlv/AudioJev-3B": (18, -42, "start"),
+    "Qwen-Audio-3.1-Jev": (18, 34, "start"),
+    "Qwen-Audio-3.1-Jev-Tiny": (18, -42, "start"),
+    "Jev-Tiny, local CPU": (-18, -42, "end"),
 }
 W, H = 1200, 900
 L, R, T, B = 130, 60, 230, 160          # plot margins
-X0, X1 = math.log10(0.3), math.log10(5.0)  # seconds, log scale
-Y0, Y1 = 75.0, 100.0                       # accuracy score %
+X0, X1 = math.log10(0.3), math.log10(40.0)  # seconds, log scale
+Y0, Y1 = 40.0, 100.0                       # accuracy score %
 
 
 def sx(s: float) -> float:
@@ -84,12 +89,12 @@ def render(theme: str) -> str:
     o.append(f'<text x="{zx + 16}" y="{sy(90) - 16}" font-size="17" font-weight="600" fill="{c["zone_ink"]}" '
              f'letter-spacing="1.2">FAST AND RIGHT</text>')
     # Grid + axes
-    for v in (75, 80, 85, 90, 95, 100):
+    for v in (40, 50, 60, 70, 80, 90, 100):
         y = sy(v)
         o.append(f'<line x1="{L}" x2="{W - R}" y1="{y}" y2="{y}" stroke="{c["grid"]}" stroke-width="1"/>')
         o.append(f'<text x="{L - 14}" y="{y + 6}" font-size="17" text-anchor="end" fill="{c["ink2"]}" '
                  f'style="font-variant-numeric: tabular-nums">{v}%</text>')
-    for s in (0.3, 0.5, 1, 2, 3, 5):
+    for s in (0.3, 0.5, 1, 2, 5, 10, 20, 40):
         x = sx(s)
         o.append(f'<line x1="{x}" x2="{x}" y1="{T}" y2="{H - B}" stroke="{c["grid"]}" stroke-width="1"/>')
         o.append(f'<text x="{x}" y="{H - B + 30}" font-size="17" text-anchor="middle" fill="{c["ink2"]}">{s:g} s</text>')
@@ -126,9 +131,9 @@ def render(theme: str) -> str:
                          f'fill="{c["ink2"]}" style="font-variant-numeric: tabular-nums">{esc(line)}</text>')
             o.append('</g>')
     # Footnote
-    notes = ["Bars show the fastest and slowest clip. Times include the network from the test laptop: DuplexJev ran on its free",
-             "trial API in mainland China; Decibel, AudioJev and Clef-omni (self-hosted) through an SSM tunnel to one AWS g7e.4xlarge.",
-             "Six clips is a smoke test, not a benchmark.  github.com/alerios/voice-jev"]
+    notes = ["Bars show the fastest and slowest clip. Times include the network from the test laptop: DuplexJev ran on its free trial API in mainland China;",
+             "Decibel, AudioJev and Clef-omni (self-hosted) through an SSM tunnel to one AWS g7e.4xlarge; Jev and Jev-Tiny on a Hugging Face Space (times include",
+             "queueing); Jev-Tiny local on this laptop's CPU, questions one after another. Six clips is a smoke test, not a benchmark.  github.com/alerios/voice-jev"]
     for i, n in enumerate(notes):
         o.append(f'<text x="{L - 70}" y="{H - 44 + i * 22 - 22}" font-size="15" fill="{c["ink3"]}">{esc(n)}</text>')
     o.append("</svg>")

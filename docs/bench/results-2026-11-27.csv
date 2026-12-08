@@ -71,3 +71,27 @@ shlv/AudioJev-3B,yes-book-it,frustration,calm,True,0.9976,374
 "Clef-omni, self-hosted",yes-book-it,confirm,yes,True,0.9771,966
 "Clef-omni, self-hosted",yes-book-it,wants_human,no,True,0.9824,966
 "Clef-omni, self-hosted",yes-book-it,frustration,calm,True,0.9961,966
+Qwen-Audio-3.1-Jev-Tiny,screener,who,machine,False,0.2782,4173
+Qwen-Audio-3.1-Jev-Tiny,voicemail-after-ringtone,who,machine,True,0.9941,4091
+Qwen-Audio-3.1-Jev-Tiny,voicemail,who,machine,True,0.9646,2559
+Qwen-Audio-3.1-Jev-Tiny,angry-wants-human,confirm,no,True,0.9199,5531
+Qwen-Audio-3.1-Jev-Tiny,angry-wants-human,wants_human,yes,True,0.9515,5531
+Qwen-Audio-3.1-Jev-Tiny,angry-wants-human,frustration,angry,True,0.8736,5531
+Qwen-Audio-3.1-Jev-Tiny,different-day,confirm,no,False,0.049,4008
+Qwen-Audio-3.1-Jev-Tiny,different-day,wants_human,yes,False,0.0371,4008
+Qwen-Audio-3.1-Jev-Tiny,different-day,frustration,angry,False,0.0641,4008
+Qwen-Audio-3.1-Jev-Tiny,yes-book-it,confirm,yes,True,0.9957,4139
+Qwen-Audio-3.1-Jev-Tiny,yes-book-it,wants_human,yes,False,0.0162,4139
+Qwen-Audio-3.1-Jev-Tiny,yes-book-it,frustration,angry,False,0.0742,4139
+"Jev-Tiny, local CPU",screener,who,machine,False,0.275,10799
+"Jev-Tiny, local CPU",voicemail-after-ringtone,who,machine,True,0.9939,12515
+"Jev-Tiny, local CPU",voicemail,who,machine,True,0.9574,9403
+"Jev-Tiny, local CPU",angry-wants-human,confirm,no,True,0.9266,24386
+"Jev-Tiny, local CPU",angry-wants-human,wants_human,yes,True,0.925,24386
+"Jev-Tiny, local CPU",angry-wants-human,frustration,angry,True,0.8726,24386
+"Jev-Tiny, local CPU",different-day,confirm,no,False,0.0466,17101
+"Jev-Tiny, local CPU",different-day,wants_human,yes,False,0.1217,17101
+"Jev-Tiny, local CPU",different-day,frustration,angry,False,0.0629,17101
+"Jev-Tiny, local CPU",yes-book-it,confirm,yes,True,0.9953,13950
+"Jev-Tiny, local CPU",yes-book-it,wants_human,yes,False,0.0223,13950
+"Jev-Tiny, local CPU",yes-book-it,frustration,angry,False,0.0748,13950

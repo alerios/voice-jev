@@ -25,7 +25,9 @@ VENDORS = sorted(summary, key=lambda v: -summary[v]["score"])
 COLOR_OF = {v: gi for gi, (_, vs) in enumerate(GROUPS.items()) for v in vs}
 SHORT = {"Gemini Decision 1": "Gemini Decision 1", "Cloudflare Clef-omni": "Clef-omni API",
          "DuplexJev-32B-Para": "DuplexJev 32B", "Decagon Decibel-30B-A3B": "Decibel 30B",
-         "shlv/AudioJev-3B": "AudioJev 3B", "Clef-omni, self-hosted": "Clef-omni on AWS"}
+         "shlv/AudioJev-3B": "AudioJev 3B", "Clef-omni, self-hosted": "Clef-omni on AWS",
+         "Qwen-Audio-3.1-Jev": "Qwen Jev (Space)", "Qwen-Audio-3.1-Jev-Tiny": "Jev-Tiny (Space)",
+         "Jev-Tiny, local CPU": "Jev-Tiny (local CPU)"}
 SECTIONS = [
     ("Outbound: who picked up?", [
         ("screener", "Call-screening assistant", "screener"),
@@ -36,10 +38,10 @@ SECTIONS = [
         ("different-day", "“Friday is no good… Monday instead?”", "change · no human · calm"),
         ("angry-wants-human", "“No! … put me through to a real person!”", "no · human · angry")]),
 ]
-W = 1790
-X_LABEL, X_COLS, COL_W = 40, 470, 212
+X_LABEL, X_COLS, COL_W = 40, 470, 205
+W = X_COLS + len(VENDORS) * COL_W + 40
 ROW_AMD, ROW_IN, SEC_H = 78, 128, 46
-H = 236 + 2 * SEC_H + 3 * ROW_AMD + 3 * ROW_IN + 120
+H = 236 + 2 * SEC_H + 3 * ROW_AMD + 3 * ROW_IN + 142
 
 
 def icon(x: float, y: float, ok: bool, bg: str) -> str:
@@ -56,7 +58,7 @@ def render(theme: str) -> str:
     c = THEMES[theme]
     font = "Inter, 'Segoe UI', Helvetica, Arial, sans-serif"
     o = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" width="{W}" height="{H}" role="img" '
-         f'aria-label="Per-clip results for five audio decision models" font-family="{font}">',
+         f'aria-label="Per-clip results for audio decision models" font-family="{font}">',
          f'<rect width="{W}" height="{H}" fill="{c["bg"]}"/>',
          f'<text x="{X_LABEL}" y="74" font-size="40" font-weight="700" fill="{c["ink"]}" letter-spacing="-0.5">'
          f'Audio decision models: every clip, every answer</text>',
@@ -111,7 +113,8 @@ def render(theme: str) -> str:
             o.append(f'<line x1="{X_LABEL}" x2="{W - 40}" y1="{y}" y2="{y}" stroke="{c["grid"]}" stroke-width="1"/>')
     notes = ["Probability on the right answer: for the angry caller both “no” and “other” count. Mood: calm or mild vs high or angry.",
              "Times include the network from the test laptop (DuplexJev: free trial API in mainland China; Decibel and AudioJev:",
-             "one AWS g7e.4xlarge through an SSM tunnel, as was Clef-omni self-hosted). Six clips is a smoke test, not a benchmark.  github.com/alerios/voice-jev"]
+             "one AWS g7e.4xlarge through an SSM tunnel, as was Clef-omni self-hosted; Jev and Jev-Tiny: a Hugging Face Space, times include queueing; local CPU: this laptop).",
+             "Six clips is a smoke test, not a benchmark.  github.com/alerios/voice-jev"]
     for i, n in enumerate(notes):
         o.append(f'<text x="{X_LABEL}" y="{y + 44 + i * 22}" font-size="15" fill="{c["ink3"]}">{esc(n)}</text>')
     o.append("</svg>")

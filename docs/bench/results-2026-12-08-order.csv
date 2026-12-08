@@ -1,0 +1,25 @@
+vendor,order,clip,question,answer,correct,p_correct,ms
+Qwen-Audio-3.1-Jev-Tiny,original,screener,who,machine,False,0.2782,4173
+Qwen-Audio-3.1-Jev-Tiny,original,voicemail-after-ringtone,who,machine,True,0.9941,4091
+Qwen-Audio-3.1-Jev-Tiny,original,voicemail,who,machine,True,0.9646,2559
+Qwen-Audio-3.1-Jev-Tiny,original,angry-wants-human,confirm,no,True,0.9199,5531
+Qwen-Audio-3.1-Jev-Tiny,original,different-day,confirm,no,False,0.049,4008
+Qwen-Audio-3.1-Jev-Tiny,original,yes-book-it,confirm,yes,True,0.9957,4139
+Qwen-Audio-3.1-Jev-Tiny,reversed,screener,who,machine,False,0.4267,4116
+Qwen-Audio-3.1-Jev-Tiny,reversed,voicemail-after-ringtone,who,machine,True,0.9833,4043
+Qwen-Audio-3.1-Jev-Tiny,reversed,voicemail,who,machine,True,0.9316,2483
+Qwen-Audio-3.1-Jev-Tiny,reversed,angry-wants-human,confirm,no,True,0.6338,2677
+Qwen-Audio-3.1-Jev-Tiny,reversed,different-day,confirm,no,False,0.211,2225
+Qwen-Audio-3.1-Jev-Tiny,reversed,yes-book-it,confirm,yes,True,0.9978,2118
+"Jev-Tiny, local CPU",original,screener,who,machine,False,0.275,10799
+"Jev-Tiny, local CPU",original,voicemail-after-ringtone,who,machine,True,0.9939,12515
+"Jev-Tiny, local CPU",original,voicemail,who,machine,True,0.9574,9403
+"Jev-Tiny, local CPU",original,angry-wants-human,confirm,no,True,0.9266,24386
+"Jev-Tiny, local CPU",original,different-day,confirm,no,False,0.0466,17101
+"Jev-Tiny, local CPU",original,yes-book-it,confirm,yes,True,0.9953,13950
+"Jev-Tiny, local CPU",reversed,screener,who,machine,False,0.3862,12579
+"Jev-Tiny, local CPU",reversed,voicemail-after-ringtone,who,machine,True,0.983,7878
+"Jev-Tiny, local CPU",reversed,voicemail,who,machine,True,0.9324,5640
+"Jev-Tiny, local CPU",reversed,angry-wants-human,confirm,no,True,0.6525,6991
+"Jev-Tiny, local CPU",reversed,different-day,confirm,no,False,0.2093,4054
+"Jev-Tiny, local CPU",reversed,yes-book-it,confirm,yes,True,0.9974,5018
