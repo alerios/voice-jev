@@ -1,11 +1,17 @@
 #!/usr/bin/env bash
-# Launch the Decibel GPU test box with three independent off-switches:
+# Launch the GPU test box (Decibel or Clef-omni) with three independent off-switches:
 #  1. on-box hard TTL (shutdown -h +TTL_MIN, shutdown behaviour = terminate)
 #  2. CloudWatch alarm: terminate after 45 min with CPU < 2%
 #  3. EventBridge rule (built-in terminate-instance target): terminate after REAPER_HOURS no matter what
 set -euo pipefail
 D=$(cd "$(dirname "$0")" && pwd); source "$D/config.env"; export AWS_PROFILE AWS_REGION
 STATE="$D/.state"; [ -f "$STATE" ] && { echo "Already up (see $STATE). Run down.sh first."; exit 1; }
+# RIG_SG_ID is checked before anything is created: it goes into AWS shorthand and must exist in $VPC_ID.
+if [ -n "${RIG_SG_ID:-}" ]; then
+  [[ "$RIG_SG_ID" =~ ^sg-[0-9a-f]{8,17}$ ]] || { echo "RIG_SG_ID must look like sg-0123456789abcdef0, got '$RIG_SG_ID'"; exit 1; }
+  aws ec2 describe-security-groups --group-ids "$RIG_SG_ID" --filters Name=vpc-id,Values="$VPC_ID" --query 'SecurityGroups[0].GroupId' --output text >/dev/null \
+    || { echo "RIG_SG_ID $RIG_SG_ID not found in $VPC_ID"; exit 1; }
+fi
 EXPIRES=$(date -u -d "+${TTL_MIN} min" +%FT%TZ)
 ACCOUNT=$(aws sts get-caller-identity --query Account --output text)
 
@@ -29,19 +35,22 @@ echo "SG=$SG" > "$STATE"
 MODEL=${MODEL:-decibel}
 case "$MODEL" in
   decibel)   REPO=decagon-ai/Decibel-30B-A3B-v0; REV=${REVISION:-75e3e50ed25d10fa7d1f7a1b57133ba261947e33}; PY=3.11
-             SERVER=decibel_server.py; PIP='uv pip install -p .venv -r "$M/requirements.txt" fastapi "uvicorn[standard]"' ;;
+             PIP='uv pip install -p .venv -r "$M/requirements.txt" fastapi "uvicorn[standard]"' ;;
   clef-omni) REPO=Cloudflare/clef-omni; REV=${CLEF_REVISION:-189097bdeaaaea246bd876310d4ae30f9a50415a}; PY=3.12
-             SERVER=clef_server.py; PIP='uv pip install -p .venv "torch==2.11.0" torchvision "transformers==5.10.2" accelerate safetensors pillow av soundfile numpy fastapi "uvicorn[standard]"' ;;
+             PIP='uv pip install -p .venv "torch==2.11.0" torchvision "transformers==5.10.2" accelerate safetensors pillow av soundfile numpy fastapi "uvicorn[standard]"' ;;
   *) echo "Unknown MODEL=$MODEL (use decibel or clef-omni)"; exit 1 ;;
 esac
-UD=$(TTL_MIN="$TTL_MIN" MODEL="$MODEL" REPO="$REPO" REV="$REV" PY="$PY" PIP="$PIP" SERVER="$D/$SERVER" TPL="$D/user-data.sh.tpl" python3 -c '
-import base64, os
-t = open(os.environ["TPL"]).read()
-for k, v in {"__TTL_MIN__": os.environ["TTL_MIN"], "__MODEL_NAME__": os.environ["MODEL"], "__MODEL_REPO__": os.environ["REPO"],
-             "__REVISION__": os.environ["REV"], "__PYTHON__": os.environ["PY"], "__PIP_INSTALL__": os.environ["PIP"],
-             "__SERVER_B64__": base64.b64encode(open(os.environ["SERVER"], "rb").read()).decode()}.items():
-    t = t.replace(k, v)
-print(t)')
+# Clef knobs (all optional, from config.env or the environment): CLEF_MODE=lock|batch, CLEF_BATCH_MAX, CLEF_BATCH_WAIT_MS,
+# CLEF_BATCH_TOKEN_BUDGET, CLEF_QUEUE_MAX, CLEF_REPLICAS=K (ports 8000..8000+K-1; stops early if the GPU is full),
+# CLEF_REPLICAS_FORCE=1 (skip that memory check), CLEF_MPS=1 (start the CUDA MPS daemon first).
+# RIG_SG_ID: a load-rig security group allowed to reach 8000..8000+K-1; without it the server stays on 127.0.0.1.
+CLEF_REPLICAS=${CLEF_REPLICAS:-1}
+CLEF_GPUS=${CLEF_GPUS:-}   # auto|N: one server per GPU on a multi-GPU box (ports 8000+i); exclusive with CLEF_REPLICAS>1
+[ -n "${RIG_SG_ID:-}" ] && CLEF_BIND=0.0.0.0 || CLEF_BIND=127.0.0.1
+UD=$(TTL_MIN="$TTL_MIN" MODEL="$MODEL" REPO="$REPO" REV="$REV" PY="$PY" PIP="$PIP" CLEF_REPLICAS="$CLEF_REPLICAS" CLEF_GPUS="$CLEF_GPUS" CLEF_BIND="$CLEF_BIND" \
+  CLEF_MODE="${CLEF_MODE:-}" CLEF_BATCH_MAX="${CLEF_BATCH_MAX:-}" CLEF_BATCH_WAIT_MS="${CLEF_BATCH_WAIT_MS:-}" \
+  CLEF_BATCH_TOKEN_BUDGET="${CLEF_BATCH_TOKEN_BUDGET:-}" CLEF_QUEUE_MAX="${CLEF_QUEUE_MAX:-}" CLEF_REPLICAS_FORCE="${CLEF_REPLICAS_FORCE:-}" CLEF_MPS="${CLEF_MPS:-}" \
+  python3 "$D/render_user_data.py") || { aws ec2 delete-security-group --group-id "$SG"; rm -f "$STATE"; exit 1; }
 IID=""
 for SUBNET in $SUBNET_ID; do   # SUBNET_ID may list several subnets; the first with capacity wins
 IID=$(aws ec2 run-instances --image-id "$AMI" --instance-type "$INSTANCE_TYPE" --subnet-id "$SUBNET" \
@@ -57,6 +66,9 @@ done
 rm -f "$D/.launch-err"
 if [ -z "$IID" ]; then aws ec2 delete-security-group --group-id "$SG"; rm -f "$STATE"; echo "Launch failed; nothing left behind."; exit 1; fi
 echo "IID=$IID" >> "$STATE"
+# From here on the box is running: any failure tears everything down (down.sh), so it never runs with fewer
+# than its three off-switches. The idle alarm and the reaper are armed before any other step that can fail.
+trap 'rc=$?; if [ $rc -ne 0 ]; then echo "up.sh failed after launching $IID: tearing down with down.sh"; bash "$D/down.sh" || echo "down.sh failed: run it by hand"; fi' EXIT
 
 ALARM="voice-jev-gpu-idle-$IID"
 aws cloudwatch put-metric-alarm --alarm-name "$ALARM" --namespace AWS/EC2 --metric-name CPUUtilization \
@@ -70,6 +82,14 @@ AT=$(date -u -d "+${REAPER_HOURS} hour" "+%M %H %d %m ? %Y")
 aws events put-rule --name "$RULE" --schedule-expression "cron($AT)" --description "voice-jev backstop: terminate $IID" >/dev/null
 aws events put-targets --rule "$RULE" --targets "Id=terminate,Arn=arn:aws:events:${AWS_REGION}:${ACCOUNT}:target/terminate-instance,RoleArn=$REAPER_ARN,Input='\"$IID\"'" >/dev/null
 echo "RULE=$RULE" >> "$STATE"
+
+NPORTS=$CLEF_REPLICAS   # CLEF_GPUS: one port per GPU (N, or up to 8 for auto)
+if [ -n "$CLEF_GPUS" ]; then [[ "$CLEF_GPUS" =~ ^[0-9]+$ ]] && NPORTS=$CLEF_GPUS || NPORTS=8; fi
+if [ -n "${RIG_SG_ID:-}" ]; then   # the rig reaches the replicas directly; nothing else is opened
+  aws ec2 authorize-security-group-ingress --group-id "$SG" --ip-permissions \
+    "IpProtocol=tcp,FromPort=8000,ToPort=$((8000+NPORTS-1)),UserIdGroupPairs=[{GroupId=$RIG_SG_ID,Description=voice-jev-load-rig}]" >/dev/null
+  echo "Ingress: tcp 8000-$((8000+NPORTS-1)) from $RIG_SG_ID only (servers bind 0.0.0.0)."
+fi
 AT=$(date -u -d "+${REAPER_HOURS} hour" +%FT%TZ)
 echo "EXPIRES=$EXPIRES" >> "$STATE"
 echo "Launched $IID ($INSTANCE_TYPE, $MODEL). Hard TTL: $EXPIRES. Backstop reaper: $AT UTC. Idle alarm: 45 min < 2% CPU."

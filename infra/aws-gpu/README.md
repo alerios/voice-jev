@@ -68,3 +68,95 @@ aws events list-rules --name-prefix voice-jev-gpu --query 'Rules[].Name'
 - Clips longer than 30 s and prompts over 8,192 tokens are rejected, never truncated.
 - Measured speed here is the publisher's plain Transformers path, not their faster grouped-expert runtime
   (121 ms on an H200), so expect slower numbers.
+
+## Clef-omni density spike (baseline, replicas, batching)
+
+Question: how many decisions per second does one `g7e.4xlarge` (1x 96 GB GPU) give at **p95 <= 300 ms**, with the
+real confirm and AMD question sets on the real clips, and do the answers stay within 0.01 of today's server?
+Nothing here launches by itself; every step below is yours to run.
+
+### What the server can do now (`MODEL=clef-omni`)
+
+| Setting (config.env / env) | Meaning |
+|---|---|
+| `CLEF_MODE=lock` (default) | Today's server: one request at a time behind a lock, batch of one. Unchanged. |
+| `CLEF_MODE=batch`, `CLEF_BATCH_MAX=8`, `CLEF_BATCH_WAIT_MS=15` | Requests are tokenised in a thread pool, queued, collected for up to 15 ms **from the first queued request** or until B rows, then scored in one padded forward pass on one GPU thread. The event loop never waits on a batch. A bad request gets its own 400/500; a failed batch is retried row by row. `CLEF_QUEUE_MAX` (256) bounds the queue (503 + `Retry-After: 1` when full), `CLEF_BATCH_TOKEN_BUDGET` (0 = off) splits a batch whose padded size gets too large. |
+| `CLEF_REPLICAS=K` | K uvicorn processes on ports 8000..8000+K-1, started one at a time. A later replica starts only if the GPU has free memory for another copy (measured from replica 0), otherwise it is skipped and logged in `/var/log/voice-jev-setup.log`. `CLEF_REPLICAS_FORCE=1` skips the check. **Expect K = 1 on 96 GB:** the thinker is about 61 GB in bf16, so a second copy does not fit. Batching is the way to use the same weights for more rows. |
+| `CLEF_GPUS=auto\|N` | One server process per GPU on a multi-GPU box (for example g7e.48xlarge, 8 GPUs): GPU i runs `decision-model@800i` with `CUDA_VISIBLE_DEVICES=i` (`/etc/voice-jev/gpu-<port>.env`), all from the same weights directory (downloaded once). `auto` = every GPU the box has, `N` = the first N. Started in waves of `CLEF_START_PARALLEL` (4). Exclusive with `CLEF_REPLICAS` > 1; no GPU-memory check (each GPU is empty). Use it with `CLEF_MODE=lock`, the spike result (batching fails the parity rule, a second copy does not fit in 96 GB). |
+| `RIG_SG_ID=sg-...` | The servers bind `0.0.0.0` and the box's security group admits tcp 8000..8000+K-1 from that one security group. Without it nothing is open and the server stays on `127.0.0.1` (`CLEF_BIND`, default `127.0.0.1`). |
+
+`GET /healthz` shows the mode, `GET /stats` the batch histogram and queue depth. Responses keep today's shape (including the
+score rescale and `gpu_ms`); in batch mode `gpu_ms` is the time of the whole batch and an extra `batch: {size, queue_ms}` is added.
+The Decision Engine already round-robins several servers: set `HTTP_GENERIC_URLS=http://host:8000,http://host:8001` and use the
+`clef-omni-rig` profile (least in-flight URL first, a connect failure fails over once).
+
+### Measure from a rig in the same VPC, not through the SSM tunnel
+
+Bodies carry up to 30 s of 16 kHz audio (about 1.3 MB of base64 each), and the tunnel adds its own latency and bandwidth limit.
+Run the tools below on a small instance in the same VPC that `RIG_SG_ID` names, with the engine environment
+(`cd engine && uv sync`). Through the tunnel (`./tunnel.sh`, `http://localhost:9100`) they only work as a smoke test.
+
+### Run it
+
+```bash
+cd infra/aws-gpu
+# 1. Baseline = today's server (lock, batch 1). Wait for ./status.sh to show /healthz.
+MODEL=clef-omni RIG_SG_ID=sg-RIG ./up.sh
+BOX=http://<box private ip>
+cd ../../engine
+uv run python ../infra/aws-gpu/clef_bench.py run      --urls $BOX:8000 --mode closed --concurrency 1 --duration 60   # latency floor
+uv run python ../infra/aws-gpu/clef_bench.py find-max --urls $BOX:8000 --p95-ms 300 --out baseline.json
+
+# 1b. Save the baseline answers for parity while the server is still in lock mode (see Parity below):
+uv run python ../infra/aws-gpu/clef_parity.py --baseline $BOX:8000 --save-baseline lock.json
+cd ../infra/aws-gpu
+# 2. Batching, same box and weights (reloads the model, a few minutes):
+./reconfigure.sh CLEF_MODE=batch CLEF_BATCH_MAX=8 CLEF_BATCH_WAIT_MS=15   # then ./status.sh
+cd ../../engine
+uv run python ../infra/aws-gpu/clef_bench.py find-max --urls $BOX:8000 --out batch8.json
+#    sweep B in 4, 8, 16, 32 and wait 5, 15, 30 ms; keep the best one at p95 <= 300 ms
+
+# 3. Replicas (expect the second to be skipped on 96 GB; if it does start, compare):
+cd ../infra/aws-gpu && ./reconfigure.sh CLEF_MODE=lock CLEF_REPLICAS=2
+cd ../../engine
+uv run python ../infra/aws-gpu/clef_bench.py find-max --urls $BOX:8000,$BOX:8001 --out replicas2.json
+```
+
+**Parity** needs the baseline answers (lock mode, today's server) and the candidate's. One box holds only one copy of the
+weights, so save the baseline answers first, then compare after the reconfigure:
+
+```bash
+uv run python ../infra/aws-gpu/clef_parity.py --baseline $BOX:8000 --save-baseline lock.json     # while still in lock mode
+# ... ./reconfigure.sh CLEF_MODE=batch ..., wait for /healthz ...
+uv run python ../infra/aws-gpu/clef_parity.py --baseline-file lock.json --candidate $BOX:8000
+```
+
+(With two servers up at once, `--baseline URL --candidate URL` does it in one go.) It sends every clip x question set (7 clips x 4 sets) to the baseline one at a time, then to the candidate one at a time and
+with all cases in flight together (3 shuffled rounds, so mixed, padded batches are formed), and exits 1 if any probability,
+score or noul value differs by more than 0.01, the shapes differ, or a choice flips on a case that is not a near tie.
+Run it again with the largest `CLEF_BATCH_MAX` you intend to use.
+
+What to record per configuration: max decisions/s at p95 <= 300 ms (`find-max`), the p50/p95/p99 and errors at that rate,
+`/stats` (mean batch size, mean `run_ms`), `nvidia-smi` memory and utilisation, and the parity verdict. Stop with `./down.sh`.
+
+### Result (2026-12-08, one g7e.4xlarge, RTX PRO 6000 Blackwell 96 GB)
+
+| Setup | Decisions/s (closed loop) | p95 latency | Parity vs lock (limit 0.01) |
+|---|---:|---:|---|
+| Lock, batch 1 (today) | 5.5 at concurrency 1 | 194 ms | baseline |
+| Batch B=8, 15 ms | 9.8 / 13.3 / 16.2 at concurrency 4 / 8 / 16 | 425 / 617 / 1012 ms | **fails**: up to 0.11 in mixed batches (rows alone match) |
+| 2 replicas on one GPU | - | - | does not fit: one model uses 62.6 GB of the 96 GB |
+
+- GPU time is about 165 ms per decision whatever the clip length (2.8 s to 30 s), so one GPU serves about 5.5-6 decisions/s.
+- Batching raises throughput up to 3x, but only at p95 425-1012 ms (above the 300 ms target), and rows that share a batch with longer
+  ones drift up to 0.11, beyond the 0.01 parity rule, so it stays off (`CLEF_MODE=lock`, the default). Batched rows run alone match
+  the baseline. The cause was not investigated; a padding or attention-mask issue in the batched path is more likely than bf16 noise.
+- Scale-out is one server per GPU (`CLEF_GPUS`): 2,000 concurrent calls at one decision per 15 s call need at least 24 GPUs at
+  100% utilisation (a lower bound with no queueing headroom; about 35 at 70%).
+
+### Tests (CPU, no GPU)
+
+```bash
+cd engine && uv run pytest -q                                              # Decision Engine, incl. URL round-robin
+cd engine && uv run pytest -q -c ../infra/aws-gpu/pytest.ini ../infra/aws-gpu/tests   # batcher, server glue, bench, parity, up.sh
+```
