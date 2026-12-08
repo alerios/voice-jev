@@ -143,6 +143,28 @@ def test_gpu_mode_script_pins_each_gpu_and_ports(tmp_path):
     assert not (etc / "gpu-8003.env").exists()
 
 
+QWEN = {"MODEL": "qwen-audio-jev", "REPO": "FunAudioLLM/Qwen-Audio-3.1-Jev", "REV": "be16029396113b809b8ca5212b7851152f67fda4",
+        "SPACE_REV": "e435ffef93ec2f6cf9c24ec6db7f08fd30d4e8f4", "BENCH_BASE": "e30c112b3a90457a9b7416201c389b422b6ab642",
+        "PY": "3.12", "PIP": "", "TTL_MIN": "120"}
+
+
+def test_qwen_audio_jev_renders_space_app():
+    out = r.render(QWEN)
+    assert "--revision e435ffef93ec2f6cf9c24ec6db7f08fd30d4e8f4" in out and "checkout e30c112b3a90457a9b7416201c389b422b6ab642" in out
+    assert 'revision="be16029396113b809b8ca5212b7851152f67fda4"' in out and "decision-model.service" in out
+    assert len(out.encode()) < r.MAX_USER_DATA
+    bash_ok(out)
+
+
+def test_qwen_audio_jev_rejects_bad_inputs():
+    with pytest.raises(SystemExit):
+        r.render({**QWEN, "SPACE_REV": "main"})
+    with pytest.raises(SystemExit):
+        r.render({**QWEN, "CLEF_BIND": "0.0.0.0"})
+    with pytest.raises(SystemExit):
+        r.render({**QWEN, "CLEF_REPLICAS": "2"})
+
+
 @pytest.mark.parametrize("key,bad", [("REPO", "x; rm -rf /"), ("REV", "abc$(id)"), ("PY", "3.12; id")])
 def test_repo_rev_py_are_validated(key, bad):
     with pytest.raises(SystemExit, match=key):

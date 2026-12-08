@@ -31,14 +31,18 @@ SG=$(aws ec2 create-security-group --group-name "voice-jev-gpu-$(date +%s)" --de
   --vpc-id "$VPC_ID" --tag-specifications 'ResourceType=security-group,Tags=[{Key=project,Value=voice-jev}]' --query GroupId --output text)
 echo "SG=$SG" > "$STATE"
 
-# Which model to serve: MODEL=decibel (default) or MODEL=clef-omni, from config.env or the environment.
+# Which model to serve: MODEL=decibel (default), clef-omni or qwen-audio-jev, from config.env or the environment.
 MODEL=${MODEL:-decibel}
 case "$MODEL" in
   decibel)   REPO=decagon-ai/Decibel-30B-A3B-v0; REV=${REVISION:-75e3e50ed25d10fa7d1f7a1b57133ba261947e33}; PY=3.11
              PIP='uv pip install -p .venv -r "$M/requirements.txt" fastapi "uvicorn[standard]"' ;;
   clef-omni) REPO=Cloudflare/clef-omni; REV=${CLEF_REVISION:-189097bdeaaaea246bd876310d4ae30f9a50415a}; PY=3.12
              PIP='uv pip install -p .venv "torch==2.11.0" torchvision "transformers==5.10.2" accelerate safetensors pillow av soundfile numpy fastapi "uvicorn[standard]"' ;;
-  *) echo "Unknown MODEL=$MODEL (use decibel or clef-omni)"; exit 1 ;;
+  qwen-audio-jev) REPO=FunAudioLLM/Qwen-Audio-3.1-Jev; REV=${QWEN_REVISION:-be16029396113b809b8ca5212b7851152f67fda4}; PY=3.12
+             SPACE_REV=${QWEN_SPACE_REVISION:-e435ffef93ec2f6cf9c24ec6db7f08fd30d4e8f4}   # the Space app, run as is on 127.0.0.1:7860
+             BENCH_BASE=${BENCH_BASE:-e30c112b3a90457a9b7416201c389b422b6ab642}           # voice-jev commit cloned on the box
+             PIP="" ;;   # its own template (user-data-qwen.sh.tpl) installs the Space's pinned stack
+  *) echo "Unknown MODEL=$MODEL (use decibel, clef-omni or qwen-audio-jev)"; exit 1 ;;
 esac
 # Clef knobs (all optional, from config.env or the environment): CLEF_MODE=lock|batch, CLEF_BATCH_MAX, CLEF_BATCH_WAIT_MS,
 # CLEF_BATCH_TOKEN_BUDGET, CLEF_QUEUE_MAX, CLEF_REPLICAS=K (ports 8000..8000+K-1; stops early if the GPU is full),
@@ -47,7 +51,7 @@ esac
 CLEF_REPLICAS=${CLEF_REPLICAS:-1}
 CLEF_GPUS=${CLEF_GPUS:-}   # auto|N: one server per GPU on a multi-GPU box (ports 8000+i); exclusive with CLEF_REPLICAS>1
 [ -n "${RIG_SG_ID:-}" ] && CLEF_BIND=0.0.0.0 || CLEF_BIND=127.0.0.1
-UD=$(TTL_MIN="$TTL_MIN" MODEL="$MODEL" REPO="$REPO" REV="$REV" PY="$PY" PIP="$PIP" CLEF_REPLICAS="$CLEF_REPLICAS" CLEF_GPUS="$CLEF_GPUS" CLEF_BIND="$CLEF_BIND" \
+UD=$(SPACE_REV="${SPACE_REV:-}" BENCH_BASE="${BENCH_BASE:-}" TTL_MIN="$TTL_MIN" MODEL="$MODEL" REPO="$REPO" REV="$REV" PY="$PY" PIP="$PIP" CLEF_REPLICAS="$CLEF_REPLICAS" CLEF_GPUS="$CLEF_GPUS" CLEF_BIND="$CLEF_BIND" \
   CLEF_MODE="${CLEF_MODE:-}" CLEF_BATCH_MAX="${CLEF_BATCH_MAX:-}" CLEF_BATCH_WAIT_MS="${CLEF_BATCH_WAIT_MS:-}" \
   CLEF_BATCH_TOKEN_BUDGET="${CLEF_BATCH_TOKEN_BUDGET:-}" CLEF_QUEUE_MAX="${CLEF_QUEUE_MAX:-}" CLEF_REPLICAS_FORCE="${CLEF_REPLICAS_FORCE:-}" CLEF_MPS="${CLEF_MPS:-}" \
   python3 "$D/render_user_data.py") || { aws ec2 delete-security-group --group-id "$SG"; rm -f "$STATE"; exit 1; }

@@ -18,16 +18,22 @@ summary = json.loads((HERE / "summary-2026-11-27.json").read_text())
 GROUPS = {
     "Hosted API": ["Gemini Decision 1", "Cloudflare Clef-omni"],
     "Free trial API": ["DuplexJev-32B-Para"],
-    "Self-hosted, AWS GPU": ["Decagon Decibel-30B-A3B", "shlv/AudioJev-3B", "Clef-omni, self-hosted"],
+    "Self-hosted, AWS GPU": ["Decagon Decibel-30B-A3B", "shlv/AudioJev-3B", "Clef-omni, self-hosted",
+                             "Qwen-Audio-3.1-Jev, self-hosted"],
+    "Hugging Face Space": ["Qwen-Audio-3.1-Jev-Tiny"],
+    "Local CPU": ["Jev-Tiny, local CPU"],
 }
+GROUP_COLOR = {g: i for i, g in enumerate(GROUPS)}  # a group keeps its colour even when another group is empty
+GROUPS = {g: [v for v in vs if v in summary] for g, vs in GROUPS.items()}
+GROUPS = {g: vs for g, vs in GROUPS.items() if vs}  # setups without results yet are not drawn
 CLEF_API, CLEF_SELF = "Cloudflare Clef-omni", "Clef-omni, self-hosted"
 THEMES = {
     "light": dict(bg="#ffffff", ink="#191919", ink2="#5c5c5c", ink3="#8a8a8a", grid="#e9e9ec",
                   zone="#e8f3fb", zone_ink="#2b6cb0",
-                  series=["#257de0", "#f47230", "#00b894"]),
+                  series=["#257de0", "#f47230", "#00b894", "#8e5bd9", "#c2255c"]),
     "dark": dict(bg="#141619", ink="#efefef", ink2="#a9a9a9", ink3="#7d7d7d", grid="#2a2d33",
                  zone="#16283a", zone_ink="#7fb3ea",
-                 series=["#338ced", "#e76624", "#00a888"]),
+                 series=["#338ced", "#e76624", "#00a888", "#9d70e0", "#d6336c"]),
 }
 # Label placement per point: (dx, dy, anchor) in px from the dot, hand-set to avoid collisions.
 LABEL = {
@@ -38,8 +44,11 @@ LABEL = {
     "DuplexJev-32B-Para": (18, 34, "start"),
     "Decagon Decibel-30B-A3B": (-18, -42, "end"),
     "shlv/AudioJev-3B": (18, -42, "start"),
+    "Qwen-Audio-3.1-Jev, self-hosted": (-18, 34, "end"),
+    "Qwen-Audio-3.1-Jev-Tiny": (-24, -78, "end"),   # off the scale (score below the axis): drawn as a triangle on the bottom edge
+    "Jev-Tiny, local CPU": (-24, -170, "end"),      # off the scale on both axes: clamped to the bottom-right corner
 }
-W, H = 1200, 900
+W, H = 1200, 945
 L, R, T, B = 130, 60, 230, 160          # plot margins
 X0, X1 = math.log10(0.3), math.log10(5.0)  # seconds, log scale
 Y0, Y1 = 75.0, 100.0                       # accuracy score %
@@ -74,8 +83,8 @@ def render(theme: str) -> str:
              f'who answered an outbound call, and what an inbound caller wants.</text>')
     # Legend (one row)
     lx = L - 70
-    for gi, (g, _) in enumerate(GROUPS.items()):
-        o.append(f'<circle cx="{lx + 9}" cy="164" r="9" fill="{c["series"][gi]}"/>')
+    for g in GROUPS:
+        o.append(f'<circle cx="{lx + 9}" cy="164" r="9" fill="{c["series"][GROUP_COLOR[g]]}"/>')
         o.append(f'<text x="{lx + 26}" y="171" font-size="19" fill="{c["ink"]}">{esc(g)}</text>')
         lx += 26 + len(g) * 10.2 + 40
     # Sweet-spot zone: under 1.5 s and above 90 %
@@ -98,16 +107,21 @@ def render(theme: str) -> str:
     o.append(f'<text transform="translate({L - 78},{(T + H - B) / 2}) rotate(-90)" font-size="18" text-anchor="middle" '
              f'fill="{c["ink"]}">Accuracy score: probability on the right answer</text>')
     # Points: min-max whisker, then dot with a surface ring, then direct label
-    for gi, (g, vendors) in enumerate(GROUPS.items()):
-        col = c["series"][gi]
+    for g, vendors in GROUPS.items():
+        col = c["series"][GROUP_COLOR[g]]
         for v in vendors:
             s = summary[v]
-            x, y = sx(s["median_s"]), sy(s["score"])
+            off = s["score"] < Y0 or s["median_s"] > 5.0
+            x, y = sx(min(s["median_s"], 5.0)), sy(max(s["score"], Y0))
             o.append(f'<g><title>{esc(v)}: {s["score"]}% score, {s["correct"]}/{s["questions"]} correct, '
                      f'median {s["median_s"]} s (range {s["min_s"]}–{s["max_s"]} s)</title>')
-            o.append(f'<line x1="{sx(s["min_s"])}" x2="{sx(s["max_s"])}" y1="{y}" y2="{y}" stroke="{col}" '
+            o.append(f'<line x1="{sx(min(s["min_s"], 5.0))}" x2="{sx(min(s["max_s"], 5.0))}" y1="{y}" y2="{y}" stroke="{col}" '
                      f'stroke-width="2" stroke-opacity="0.55" stroke-linecap="round"/>')
-            o.append(f'<circle cx="{x}" cy="{y}" r="13" fill="{col}" stroke="{c["bg"]}" stroke-width="3"/>')
+            if off:  # triangle = clamped to the plot edge, real values in the label
+                o.append(f'<path d="M{x - 14} {y - 10} L{x + 14} {y - 10} L{x} {y + 14} Z" fill="{col}" '
+                         f'stroke="{c["bg"]}" stroke-width="3" stroke-linejoin="round"/>')
+            else:
+                o.append(f'<circle cx="{x}" cy="{y}" r="13" fill="{col}" stroke="{c["bg"]}" stroke-width="3"/>')
             dx, dy, anchor = LABEL[v]
             if v == CLEF_SELF:  # labelled inside the Clef-omni block; the dot only gets a small tag
                 o.append(f'<text x="{x + dx}" y="{y + dy}" font-size="16" font-weight="600" text-anchor="{anchor}" '
@@ -115,6 +129,8 @@ def render(theme: str) -> str:
                 continue
             name = v
             lines = [f'{s["score"]:.0f}% · {s["correct"]}/{s["questions"]} correct · {s["median_s"]:.2f} s']
+            if off:
+                lines.append("below the axis" + (" and slower than 5 s" if s["median_s"] > 5.0 else ""))
             if v == CLEF_API:
                 t = summary[CLEF_SELF]
                 lines = [f'API: {lines[0]}',
@@ -126,9 +142,10 @@ def render(theme: str) -> str:
                          f'fill="{c["ink2"]}" style="font-variant-numeric: tabular-nums">{esc(line)}</text>')
             o.append('</g>')
     # Footnote
-    notes = ["Bars show the fastest and slowest clip. Times include the network from the test laptop: DuplexJev ran on its free",
-             "trial API in mainland China; Decibel, AudioJev and Clef-omni (self-hosted) through an SSM tunnel to one AWS g7e.4xlarge.",
-             "Six clips is a smoke test, not a benchmark.  github.com/alerios/voice-jev"]
+    notes = ["Bars: fastest to slowest clip; a triangle is clamped to the plot edge (real values in its label). Times include the network from the laptop:",
+             "DuplexJev on its free trial API (mainland China); Decibel, AudioJev, Clef-omni self-hosted via an SSM tunnel to one AWS g7e.4xlarge; Jev-Tiny on a",
+             "Hugging Face Space (queueing included) and on this laptop's CPU. Qwen Jev self-hosted:",
+             "run and timed on the AWS box itself (no network). Six clips is a smoke test, not a benchmark.  github.com/alerios/voice-jev"]
     for i, n in enumerate(notes):
         o.append(f'<text x="{L - 70}" y="{H - 44 + i * 22 - 22}" font-size="15" fill="{c["ink3"]}">{esc(n)}</text>')
     o.append("</svg>")

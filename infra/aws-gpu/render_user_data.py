@@ -25,6 +25,23 @@ def _int(env: dict, name: str, default: str, lo: int, hi: int) -> int:
     return int(raw)
 
 
+def _hex(env: dict, name: str) -> str:
+    raw = env.get(name) or ""
+    if not re.fullmatch(r"[0-9a-f]{40}", raw):
+        raise SystemExit(f"{name} must be a 40-character git revision, got {raw!r}")
+    return raw
+
+
+def _fill(t: str, subs: dict) -> str:
+    for k, v in subs.items():
+        t = t.replace(k, v)
+    if re.search(r"__[A-Z_]+__", t.replace("__pycache__", "")):
+        raise SystemExit("unfilled placeholder left in user-data")
+    if len(t.encode()) > MAX_USER_DATA:
+        raise SystemExit(f"user-data is {len(t.encode())} bytes, over the 16 KB EC2 limit")
+    return t
+
+
 def bundle(model: str) -> str:
     files = {"decibel": {"server.py": "decibel_server.py"},
              "clef-omni": {"server.py": "clef_server.py", "clef_batcher.py": "clef_batcher.py"}}[model]
@@ -66,18 +83,21 @@ def render(env: dict) -> str:
     for name, pat in (("REPO", r"[\w.-]+/[\w.-]+"), ("REV", r"[0-9a-f]{40}"), ("PY", r"3\.\d+")):
         if not re.fullmatch(pat, env.get(name) or ""):
             raise SystemExit(f"{name} must match {pat}, got {env.get(name)!r}")
+    if model == "qwen-audio-jev":
+        # The model's own Space app on 127.0.0.1:7860 (no server bundle, no replicas); pinned space and bench revisions.
+        if bind != "127.0.0.1":
+            raise SystemExit("MODEL=qwen-audio-jev serves on 127.0.0.1 only (RIG_SG_ID does not apply)")
+        t = (HERE / "user-data-qwen.sh.tpl").read_text()
+        subs = {"__TTL_MIN__": str(_int(env, "TTL_MIN", "120", 1, 10**5)), "__MODEL_REPO__": env["REPO"],
+                "__REVISION__": _hex(env, "REV"), "__SPACE_REVISION__": _hex(env, "SPACE_REV"),
+                "__BENCH_BASE__": _hex(env, "BENCH_BASE"), "__PYTHON__": env["PY"]}
+        return _fill(t, subs)
     t = (HERE / "user-data.sh.tpl").read_text()
     subs = {"__TTL_MIN__": str(_int(env, "TTL_MIN", "120", 1, 10**5)), "__MODEL_NAME__": model,
             "__MODEL_REPO__": env["REPO"], "__REVISION__": env["REV"], "__PYTHON__": env["PY"],
-            "__PIP_INSTALL__": env["PIP"], "__SERVER_B64__": bundle(model), "__SERVER_ENV__": "\n".join(lines),
+            "__PIP_INSTALL__": env.get("PIP", ""), "__SERVER_B64__": bundle(model), "__SERVER_ENV__": "\n".join(lines),
             "__REPLICAS__": str(replicas), "__MPS__": "1" if env.get("CLEF_MPS") == "1" else "0"}
-    for k, v in subs.items():
-        t = t.replace(k, v)
-    if re.search(r"__[A-Z_]+__", t.replace("__pycache__", "")):
-        raise SystemExit("unfilled placeholder left in user-data")
-    if len(t.encode()) > MAX_USER_DATA:
-        raise SystemExit(f"user-data is {len(t.encode())} bytes, over the 16 KB EC2 limit")
-    return t
+    return _fill(t, subs)
 
 
 if __name__ == "__main__":

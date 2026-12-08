@@ -4,6 +4,8 @@ from __future__ import annotations
 import asyncio
 import base64
 import os
+import re
+from urllib.parse import urlsplit
 
 import httpx
 
@@ -11,6 +13,22 @@ from .base import ProviderError
 
 RETRYABLE = {429, 500, 503}
 MAX_RETRIES = 3
+
+
+def is_hf_space(src: str) -> bool:
+    """True for a Hugging Face Space id (`owner/name`) or an https URL on huggingface.co / *.hf.space."""
+    if re.fullmatch(r"[\w.-]+/[\w.-]+", src):
+        return True
+    u = urlsplit(src)
+    host = (u.hostname or "").lower()
+    return u.scheme == "https" and (host == "huggingface.co" or host.endswith(".huggingface.co") or host.endswith(".hf.space"))
+
+
+def hf_token_for(src: str) -> str | bool:
+    """The `token` for gradio_client.Client(src): HF_TOKEN only for a Hugging Face Space over HTTPS, otherwise False.
+    Never None: huggingface_hub reads a None token as "use the saved login token", so an unset HF_TOKEN or a
+    non-Hugging Face host (a self-hosted app, plain HTTP) sends no token at all."""
+    return (os.environ.get("HF_TOKEN") or False) if is_hf_space(src) else False
 
 
 def _retry_after(resp: httpx.Response, attempt: int) -> float:

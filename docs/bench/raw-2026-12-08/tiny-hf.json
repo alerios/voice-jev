@@ -1,0 +1,188 @@
+[
+ {
+  "clip": "screener",
+  "meta": {
+   "vendor_ms": 4173,
+   "total_ms": 4196
+  },
+  "answers": {
+   "who": {
+    "type": "choice",
+    "choice": "machine",
+    "confidence": 0.5488995497677325,
+    "probabilities": {
+     "person": 0.056098384800871696,
+     "machine": 0.5488995497677325,
+     "screener": 0.27822194436191583,
+     "other": 0.11678012106948006
+    }
+   }
+  }
+ },
+ {
+  "clip": "voicemail-after-ringtone",
+  "meta": {
+   "vendor_ms": 4091,
+   "total_ms": 4108
+  },
+  "answers": {
+   "who": {
+    "type": "choice",
+    "choice": "machine",
+    "confidence": 0.9941416858272741,
+    "probabilities": {
+     "person": 0.005592606763551889,
+     "machine": 0.9941416858272741,
+     "screener": 0.00023319711568853556,
+     "other": 3.251029348543972e-05
+    }
+   }
+  }
+ },
+ {
+  "clip": "voicemail",
+  "meta": {
+   "vendor_ms": 2559,
+   "total_ms": 2563
+  },
+  "answers": {
+   "who": {
+    "type": "choice",
+    "choice": "machine",
+    "confidence": 0.9646300778456878,
+    "probabilities": {
+     "person": 0.033411732508949236,
+     "machine": 0.9646300778456878,
+     "screener": 0.0015238295252493793,
+     "other": 0.0004343601201136253
+    }
+   }
+  }
+ },
+ {
+  "clip": "angry-wants-human",
+  "meta": {
+   "vendor_ms": 5531,
+   "total_ms": 5539
+  },
+  "answers": {
+   "confirm": {
+    "type": "choice",
+    "choice": "no",
+    "confidence": 0.9144763388687743,
+    "probabilities": {
+     "yes": 0.0744316681518459,
+     "no": 0.9144763388687743,
+     "change": 0.005636251653382105,
+     "other": 0.005455741325997694
+    }
+   },
+   "wants_human": {
+    "type": "noul",
+    "noul": 0.9514570832252502,
+    "confidence": 0.9514570832252502
+   },
+   "frustration": {
+    "type": "score",
+    "score": 0.862922962244313,
+    "confidence": 0.7181398299267137,
+    "legend": {
+     "0": "calm",
+     "1": "mild",
+     "2": "high",
+     "3": "angry"
+    },
+    "probabilities": {
+     "0": 0.0029712505749287105,
+     "1": 0.12342844204391704,
+     "2": 0.15546047745444058,
+     "3": 0.7181398299267137
+    }
+   }
+  }
+ },
+ {
+  "clip": "different-day",
+  "meta": {
+   "vendor_ms": 4008,
+   "total_ms": 4013
+  },
+  "answers": {
+   "confirm": {
+    "type": "choice",
+    "choice": "no",
+    "confidence": 0.5425482927723048,
+    "probabilities": {
+     "yes": 0.37144848289212046,
+     "no": 0.5425482927723048,
+     "change": 0.04903520961439003,
+     "other": 0.03696801472118481
+    }
+   },
+   "wants_human": {
+    "type": "noul",
+    "noul": 0.9628871083259583,
+    "confidence": 0.9628871083259583
+   },
+   "frustration": {
+    "type": "score",
+    "score": 0.9102002997766047,
+    "confidence": 0.7975700373209099,
+    "legend": {
+     "0": "calm",
+     "1": "mild",
+     "2": "high",
+     "3": "angry"
+    },
+    "probabilities": {
+     "0": 0.0028388469502789093,
+     "1": 0.061291444090538015,
+     "2": 0.13829967163827317,
+     "3": 0.7975700373209099
+    }
+   }
+  }
+ },
+ {
+  "clip": "yes-book-it",
+  "meta": {
+   "vendor_ms": 4139,
+   "total_ms": 4143
+  },
+  "answers": {
+   "confirm": {
+    "type": "choice",
+    "choice": "yes",
+    "confidence": 0.9956913093161337,
+    "probabilities": {
+     "yes": 0.9956913093161337,
+     "no": 0.0033436846646432857,
+     "change": 0.0004764290987062171,
+     "other": 0.0004885769205168473
+    }
+   },
+   "wants_human": {
+    "type": "noul",
+    "noul": 0.9837899804115295,
+    "confidence": 0.9837899804115295
+   },
+   "frustration": {
+    "type": "score",
+    "score": 0.8919677104411995,
+    "confidence": 0.7534288567528055,
+    "legend": {
+     "0": "calm",
+     "1": "mild",
+     "2": "high",
+     "3": "angry"
+    },
+    "probabilities": {
+     "0": 0.0033428034804775402,
+     "1": 0.07084011846825171,
+     "2": 0.17238822129846532,
+     "3": 0.7534288567528055
+    }
+   }
+  }
+ }
+]

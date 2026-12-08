@@ -1,0 +1,212 @@
+[
+ {
+  "clip": "screener",
+  "meta": {
+   "vendor_ms": 10799,
+   "per_question_ms": {
+    "who": 10799
+   },
+   "first_request_includes_load": true
+  },
+  "answers": {
+   "who": {
+    "type": "choice",
+    "choice": "machine",
+    "confidence": 0.5466323183955716,
+    "probabilities": {
+     "person": 0.06384985481909651,
+     "machine": 0.5466323183955716,
+     "screener": 0.2750037455933259,
+     "other": 0.11451408119200593
+    }
+   }
+  }
+ },
+ {
+  "clip": "voicemail-after-ringtone",
+  "meta": {
+   "vendor_ms": 12515,
+   "per_question_ms": {
+    "who": 12515
+   },
+   "first_request_includes_load": false
+  },
+  "answers": {
+   "who": {
+    "type": "choice",
+    "choice": "machine",
+    "confidence": 0.9938902093860277,
+    "probabilities": {
+     "person": 0.005846541162815327,
+     "machine": 0.9938902093860277,
+     "screener": 0.00022980555782673784,
+     "other": 3.344389333027594e-05
+    }
+   }
+  }
+ },
+ {
+  "clip": "voicemail",
+  "meta": {
+   "vendor_ms": 9403,
+   "per_question_ms": {
+    "who": 9403
+   },
+   "first_request_includes_load": false
+  },
+  "answers": {
+   "who": {
+    "type": "choice",
+    "choice": "machine",
+    "confidence": 0.9574164727268392,
+    "probabilities": {
+     "person": 0.04090840987730067,
+     "machine": 0.9574164727268392,
+     "screener": 0.001268417184998196,
+     "other": 0.00040670021086201407
+    }
+   }
+  }
+ },
+ {
+  "clip": "angry-wants-human",
+  "meta": {
+   "vendor_ms": 24386,
+   "per_question_ms": {
+    "confirm": 7312,
+    "wants_human": 8515,
+    "frustration": 8559
+   },
+   "first_request_includes_load": false
+  },
+  "answers": {
+   "confirm": {
+    "type": "choice",
+    "choice": "no",
+    "confidence": 0.922270839937904,
+    "probabilities": {
+     "yes": 0.06804375696298043,
+     "no": 0.922270839937904,
+     "change": 0.005323279802346018,
+     "other": 0.004362123296769552
+    }
+   },
+   "wants_human": {
+    "type": "noul",
+    "noul": 0.9250302314758301,
+    "confidence": 0.9250302314758301
+   },
+   "frustration": {
+    "type": "score",
+    "score": 1.0,
+    "confidence": 0.7141123736598064,
+    "legend": {
+     "0": "calm",
+     "1": "mild",
+     "2": "high",
+     "3": "angry"
+    },
+    "probabilities": {
+     "0": 0.003968596172031867,
+     "1": 0.12344089708000748,
+     "2": 0.1584781330881542,
+     "3": 0.7141123736598064
+    }
+   }
+  }
+ },
+ {
+  "clip": "different-day",
+  "meta": {
+   "vendor_ms": 17101,
+   "per_question_ms": {
+    "confirm": 7160,
+    "wants_human": 5331,
+    "frustration": 4610
+   },
+   "first_request_includes_load": false
+  },
+  "answers": {
+   "confirm": {
+    "type": "choice",
+    "choice": "no",
+    "confidence": 0.5543515179104426,
+    "probabilities": {
+     "yes": 0.3727158668533765,
+     "no": 0.5543515179104426,
+     "change": 0.04657807279229659,
+     "other": 0.026354542443884316
+    }
+   },
+   "wants_human": {
+    "type": "noul",
+    "noul": 0.8782793879508972,
+    "confidence": 0.8782793879508972
+   },
+   "frustration": {
+    "type": "score",
+    "score": 1.0,
+    "confidence": 0.7780367222953967,
+    "legend": {
+     "0": "calm",
+     "1": "mild",
+     "2": "high",
+     "3": "angry"
+    },
+    "probabilities": {
+     "0": 0.003298759497315729,
+     "1": 0.0596105500267135,
+     "2": 0.15905396818057413,
+     "3": 0.7780367222953967
+    }
+   }
+  }
+ },
+ {
+  "clip": "yes-book-it",
+  "meta": {
+   "vendor_ms": 13950,
+   "per_question_ms": {
+    "confirm": 4435,
+    "wants_human": 3873,
+    "frustration": 5642
+   },
+   "first_request_includes_load": false
+  },
+  "answers": {
+   "confirm": {
+    "type": "choice",
+    "choice": "yes",
+    "confidence": 0.9953336324166024,
+    "probabilities": {
+     "yes": 0.9953336324166024,
+     "no": 0.0037731091335827674,
+     "change": 0.0004625520472927527,
+     "other": 0.0004307064025220089
+    }
+   },
+   "wants_human": {
+    "type": "noul",
+    "noul": 0.9777392745018005,
+    "confidence": 0.9777392745018005
+   },
+   "frustration": {
+    "type": "score",
+    "score": 1.0,
+    "confidence": 0.7347910476059709,
+    "legend": {
+     "0": "calm",
+     "1": "mild",
+     "2": "high",
+     "3": "angry"
+    },
+    "probabilities": {
+     "0": 0.00398795077751715,
+     "1": 0.07082185963506767,
+     "2": 0.1903991419814443,
+     "3": 0.7347910476059709
+    }
+   }
+  }
+ }
+]

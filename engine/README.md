@@ -120,6 +120,7 @@ Callers only ever reference profile names.
 | `clef_omni` | `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN` | Cloudflare Workers AI `@cf/cloudflare/clef-omni`; verified live |
 | `hume_audio` | `HUME_API_KEY` | Hume Audio Decisions; ≤ 20 questions, option names ≤ 50 chars, clip ≥ 1 s |
 | `duplexjev` | `HF_TOKEN` (optional, raises the free GPU quota) | DuplexJev through the public Hugging Face Space `BitKnight/DuplexJev`; choice-only (noul/score emulated), ≤ 16 questions, ≤ 26 options, no pipe, semicolon, middle dot or newline in option text; no context text. Weights are CC BY-NC: evaluation only |
+| `qwen_audio_jev` | `HF_TOKEN` (raises the free ZeroGPU quota of the full model's Space) | Qwen-Audio-3.1-Jev (`qwen-audio-jev-hf`, `/decide`, ~35B MoE on ZeroGPU) and Jev-Tiny (`qwen-audio-jev-tiny-hf`, `/decide_tiny`, ~0.9B on the Space's CPU) through the `FunAudioLLM/qwen-audio-jev` Gradio Space; `params.space` takes another Space id or URL (HF_TOKEN is sent only to a Hugging Face Space over HTTPS, never to other hosts or plain HTTP, and never a saved login token) and `params.api_name` another endpoint. Choice, noul and score are all native (one call per question); `params.option_order: reversed` reverses the choice candidates, as Tiny's answers depend on their order; no context text. Weights are CC BY-NC-SA 4.0: evaluation only |
 | `http_generic` | `HTTP_GENERIC_URL`, optional `api_key_env` | System One passthrough to any self-hosted server (for example a model on your own GPU) |
 
 **Adding a vendor:** one `providers/<name>.py`, one entry in

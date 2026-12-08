@@ -46,5 +46,29 @@
   "median_s": 1.13,
   "min_s": 0.97,
   "max_s": 3.07
+ },
+ "Qwen-Audio-3.1-Jev-Tiny": {
+  "questions": 12,
+  "correct": 6,
+  "score": 51.8,
+  "median_s": 4.12,
+  "min_s": 2.56,
+  "max_s": 5.53
+ },
+ "Jev-Tiny, local CPU": {
+  "questions": 12,
+  "correct": 6,
+  "score": 52.3,
+  "median_s": 13.23,
+  "min_s": 9.4,
+  "max_s": 24.39
+ },
+ "Qwen-Audio-3.1-Jev, self-hosted": {
+  "questions": 12,
+  "correct": 10,
+  "score": 81.1,
+  "median_s": 0.84,
+  "min_s": 0.46,
+  "max_s": 1.32
  }
 }

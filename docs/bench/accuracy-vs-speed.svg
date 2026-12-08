@@ -1,7 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 900" width="1200" height="900" role="img" aria-labelledby="t d" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 945" width="1200" height="945" role="img" aria-labelledby="t d" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif">
 <title id="t">Audio decision models: accuracy vs speed</title>
-<desc id="d">Gemini Decision 1: score 94.0%, 12/12 correct, median 1.11 s; Cloudflare Clef-omni: score 95.0%, 12/12 correct, median 0.99 s; Decagon Decibel-30B-A3B: score 87.3%, 11/12 correct, median 3.48 s; DuplexJev-32B-Para: score 99.2%, 12/12 correct, median 2.36 s; shlv/AudioJev-3B: score 81.4%, 10/12 correct, median 0.59 s; Clef-omni, self-hosted: score 95.1%, 12/12 correct, median 1.13 s</desc>
-<rect width="1200" height="900" fill="#ffffff"/>
+<desc id="d">Gemini Decision 1: score 94.0%, 12/12 correct, median 1.11 s; Cloudflare Clef-omni: score 95.0%, 12/12 correct, median 0.99 s; Decagon Decibel-30B-A3B: score 87.3%, 11/12 correct, median 3.48 s; DuplexJev-32B-Para: score 99.2%, 12/12 correct, median 2.36 s; shlv/AudioJev-3B: score 81.4%, 10/12 correct, median 0.59 s; Clef-omni, self-hosted: score 95.1%, 12/12 correct, median 1.13 s; Qwen-Audio-3.1-Jev-Tiny: score 51.8%, 6/12 correct, median 4.12 s; Jev-Tiny, local CPU: score 52.3%, 6/12 correct, median 13.23 s; Qwen-Audio-3.1-Jev, self-hosted: score 81.1%, 10/12 correct, median 0.84 s</desc>
+<rect width="1200" height="945" fill="#ffffff"/>
 <text x="60" y="78" font-size="44" font-weight="700" fill="#191919" letter-spacing="-0.5">Audio decision models: accuracy vs speed</text>
 <text x="60" y="120" font-size="21" fill="#5c5c5c">12 closed questions on 6 phone clips: who answered an outbound call, and what an inbound caller wants.</text>
 <circle cx="69" cy="164" r="9" fill="#257de0"/>
@@ -10,70 +10,95 @@
 <text x="254.0" y="171" font-size="19" fill="#191919">Free trial API</text>
 <circle cx="445.79999999999995" cy="164" r="9" fill="#00b894"/>
 <text x="462.79999999999995" y="171" font-size="19" fill="#191919">Self-hosted, AWS GPU</text>
-<rect x="130.0" y="230.0" width="577.7799458411204" height="204.0" rx="10" fill="#e8f3fb"/>
-<text x="146.0" y="418.0" font-size="17" font-weight="600" fill="#2b6cb0" letter-spacing="1.2">FAST AND RIGHT</text>
-<line x1="130" x2="1140" y1="740.0" y2="740.0" stroke="#e9e9ec" stroke-width="1"/>
-<text x="116" y="746.0" font-size="17" text-anchor="end" fill="#5c5c5c" style="font-variant-numeric: tabular-nums">75%</text>
-<line x1="130" x2="1140" y1="638.0" y2="638.0" stroke="#e9e9ec" stroke-width="1"/>
-<text x="116" y="644.0" font-size="17" text-anchor="end" fill="#5c5c5c" style="font-variant-numeric: tabular-nums">80%</text>
-<line x1="130" x2="1140" y1="536.0" y2="536.0" stroke="#e9e9ec" stroke-width="1"/>
-<text x="116" y="542.0" font-size="17" text-anchor="end" fill="#5c5c5c" style="font-variant-numeric: tabular-nums">85%</text>
-<line x1="130" x2="1140" y1="434.0" y2="434.0" stroke="#e9e9ec" stroke-width="1"/>
-<text x="116" y="440.0" font-size="17" text-anchor="end" fill="#5c5c5c" style="font-variant-numeric: tabular-nums">90%</text>
-<line x1="130" x2="1140" y1="332.0" y2="332.0" stroke="#e9e9ec" stroke-width="1"/>
-<text x="116" y="338.0" font-size="17" text-anchor="end" fill="#5c5c5c" style="font-variant-numeric: tabular-nums">95%</text>
+<circle cx="715.8" cy="164" r="9" fill="#8e5bd9"/>
+<text x="732.8" y="171" font-size="19" fill="#191919">Hugging Face Space</text>
+<circle cx="965.4" cy="164" r="9" fill="#c2255c"/>
+<text x="982.4" y="171" font-size="19" fill="#191919">Local CPU</text>
+<rect x="130.0" y="230.0" width="577.7799458411204" height="222.0" rx="10" fill="#e8f3fb"/>
+<text x="146.0" y="436.0" font-size="17" font-weight="600" fill="#2b6cb0" letter-spacing="1.2">FAST AND RIGHT</text>
+<line x1="130" x2="1140" y1="785.0" y2="785.0" stroke="#e9e9ec" stroke-width="1"/>
+<text x="116" y="791.0" font-size="17" text-anchor="end" fill="#5c5c5c" style="font-variant-numeric: tabular-nums">75%</text>
+<line x1="130" x2="1140" y1="674.0" y2="674.0" stroke="#e9e9ec" stroke-width="1"/>
+<text x="116" y="680.0" font-size="17" text-anchor="end" fill="#5c5c5c" style="font-variant-numeric: tabular-nums">80%</text>
+<line x1="130" x2="1140" y1="563.0" y2="563.0" stroke="#e9e9ec" stroke-width="1"/>
+<text x="116" y="569.0" font-size="17" text-anchor="end" fill="#5c5c5c" style="font-variant-numeric: tabular-nums">85%</text>
+<line x1="130" x2="1140" y1="452.0" y2="452.0" stroke="#e9e9ec" stroke-width="1"/>
+<text x="116" y="458.0" font-size="17" text-anchor="end" fill="#5c5c5c" style="font-variant-numeric: tabular-nums">90%</text>
+<line x1="130" x2="1140" y1="341.0" y2="341.0" stroke="#e9e9ec" stroke-width="1"/>
+<text x="116" y="347.0" font-size="17" text-anchor="end" fill="#5c5c5c" style="font-variant-numeric: tabular-nums">95%</text>
 <line x1="130" x2="1140" y1="230.0" y2="230.0" stroke="#e9e9ec" stroke-width="1"/>
 <text x="116" y="236.0" font-size="17" text-anchor="end" fill="#5c5c5c" style="font-variant-numeric: tabular-nums">100%</text>
-<line x1="130.0" x2="130.0" y1="230" y2="740" stroke="#e9e9ec" stroke-width="1"/>
-<text x="130.0" y="770" font-size="17" text-anchor="middle" fill="#5c5c5c">0.3 s</text>
-<line x1="313.3837757601945" x2="313.3837757601945" y1="230" y2="740" stroke="#e9e9ec" stroke-width="1"/>
-<text x="313.3837757601945" y="770" font-size="17" text-anchor="middle" fill="#5c5c5c">0.5 s</text>
-<line x1="562.2200541588796" x2="562.2200541588796" y1="230" y2="740" stroke="#e9e9ec" stroke-width="1"/>
-<text x="562.2200541588796" y="770" font-size="17" text-anchor="middle" fill="#5c5c5c">1 s</text>
-<line x1="811.0563325575648" x2="811.0563325575648" y1="230" y2="740" stroke="#e9e9ec" stroke-width="1"/>
-<text x="811.0563325575648" y="770" font-size="17" text-anchor="middle" fill="#5c5c5c">2 s</text>
-<line x1="956.6162242398053" x2="956.6162242398053" y1="230" y2="740" stroke="#e9e9ec" stroke-width="1"/>
-<text x="956.6162242398053" y="770" font-size="17" text-anchor="middle" fill="#5c5c5c">3 s</text>
-<line x1="1140.0" x2="1140.0" y1="230" y2="740" stroke="#e9e9ec" stroke-width="1"/>
-<text x="1140.0" y="770" font-size="17" text-anchor="middle" fill="#5c5c5c">5 s</text>
-<text x="635.0" y="806" font-size="18" text-anchor="middle" fill="#191919">Median time per clip, all questions, from a laptop (log scale; left is faster)</text>
-<text transform="translate(52,485.0) rotate(-90)" font-size="18" text-anchor="middle" fill="#191919">Accuracy score: probability on the right answer</text>
+<line x1="130.0" x2="130.0" y1="230" y2="785" stroke="#e9e9ec" stroke-width="1"/>
+<text x="130.0" y="815" font-size="17" text-anchor="middle" fill="#5c5c5c">0.3 s</text>
+<line x1="313.3837757601945" x2="313.3837757601945" y1="230" y2="785" stroke="#e9e9ec" stroke-width="1"/>
+<text x="313.3837757601945" y="815" font-size="17" text-anchor="middle" fill="#5c5c5c">0.5 s</text>
+<line x1="562.2200541588796" x2="562.2200541588796" y1="230" y2="785" stroke="#e9e9ec" stroke-width="1"/>
+<text x="562.2200541588796" y="815" font-size="17" text-anchor="middle" fill="#5c5c5c">1 s</text>
+<line x1="811.0563325575648" x2="811.0563325575648" y1="230" y2="785" stroke="#e9e9ec" stroke-width="1"/>
+<text x="811.0563325575648" y="815" font-size="17" text-anchor="middle" fill="#5c5c5c">2 s</text>
+<line x1="956.6162242398053" x2="956.6162242398053" y1="230" y2="785" stroke="#e9e9ec" stroke-width="1"/>
+<text x="956.6162242398053" y="815" font-size="17" text-anchor="middle" fill="#5c5c5c">3 s</text>
+<line x1="1140.0" x2="1140.0" y1="230" y2="785" stroke="#e9e9ec" stroke-width="1"/>
+<text x="1140.0" y="815" font-size="17" text-anchor="middle" fill="#5c5c5c">5 s</text>
+<text x="635.0" y="851" font-size="18" text-anchor="middle" fill="#191919">Median time per clip, all questions, from a laptop (log scale; left is faster)</text>
+<text transform="translate(52,507.5) rotate(-90)" font-size="18" text-anchor="middle" fill="#191919">Accuracy score: probability on the right answer</text>
 <g><title>Gemini Decision 1: 94.0% score, 12/12 correct, median 1.11 s (range 1.07–1.51 s)</title>
-<line x1="586.5091615229295" x2="710.165302556326" y1="352.4" y2="352.4" stroke="#257de0" stroke-width="2" stroke-opacity="0.55" stroke-linecap="round"/>
-<circle cx="599.6847637548072" cy="352.4" r="13" fill="#257de0" stroke="#ffffff" stroke-width="3"/>
-<text x="617.6847637548072" y="386.4" font-size="21" font-weight="700" text-anchor="start" fill="#191919">Gemini Decision 1</text>
-<text x="617.6847637548072" y="410.4" font-size="17" text-anchor="start" fill="#5c5c5c" style="font-variant-numeric: tabular-nums">94% · 12/12 correct · 1.11 s</text>
+<line x1="586.5091615229295" x2="710.165302556326" y1="363.2" y2="363.2" stroke="#257de0" stroke-width="2" stroke-opacity="0.55" stroke-linecap="round"/>
+<circle cx="599.6847637548072" cy="363.2" r="13" fill="#257de0" stroke="#ffffff" stroke-width="3"/>
+<text x="617.6847637548072" y="397.2" font-size="21" font-weight="700" text-anchor="start" fill="#191919">Gemini Decision 1</text>
+<text x="617.6847637548072" y="421.2" font-size="17" text-anchor="start" fill="#5c5c5c" style="font-variant-numeric: tabular-nums">94% · 12/12 correct · 1.11 s</text>
 </g>
 <g><title>Cloudflare Clef-omni: 95.0% score, 12/12 correct, median 0.99 s (range 0.71–1.55 s)</title>
-<line x1="439.2677919898478" x2="719.5513238535563" y1="332.0" y2="332.0" stroke="#257de0" stroke-width="2" stroke-opacity="0.55" stroke-linecap="round"/>
-<circle cx="558.6120351975649" cy="332.0" r="13" fill="#257de0" stroke="#ffffff" stroke-width="3"/>
-<text x="540.6120351975649" y="266.0" font-size="21" font-weight="700" text-anchor="end" fill="#191919">Cloudflare Clef-omni</text>
-<text x="540.6120351975649" y="290.0" font-size="17" text-anchor="end" fill="#5c5c5c" style="font-variant-numeric: tabular-nums">API: 95% · 12/12 correct · 0.99 s</text>
-<text x="540.6120351975649" y="314.0" font-size="17" text-anchor="end" fill="#5c5c5c" style="font-variant-numeric: tabular-nums">self-hosted: 95% · 12/12 correct · 1.13 s</text>
+<line x1="439.2677919898478" x2="719.5513238535563" y1="341.0" y2="341.0" stroke="#257de0" stroke-width="2" stroke-opacity="0.55" stroke-linecap="round"/>
+<circle cx="558.6120351975649" cy="341.0" r="13" fill="#257de0" stroke="#ffffff" stroke-width="3"/>
+<text x="540.6120351975649" y="275.0" font-size="21" font-weight="700" text-anchor="end" fill="#191919">Cloudflare Clef-omni</text>
+<text x="540.6120351975649" y="299.0" font-size="17" text-anchor="end" fill="#5c5c5c" style="font-variant-numeric: tabular-nums">API: 95% · 12/12 correct · 0.99 s</text>
+<text x="540.6120351975649" y="323.0" font-size="17" text-anchor="end" fill="#5c5c5c" style="font-variant-numeric: tabular-nums">self-hosted: 95% · 12/12 correct · 1.13 s</text>
 </g>
 <g><title>DuplexJev-32B-Para: 99.2% score, 12/12 correct, median 2.36 s (range 2.03–3.64 s)</title>
-<line x1="816.4012679873997" x2="1026.0355613265926" y1="246.31999999999994" y2="246.31999999999994" stroke="#f47230" stroke-width="2" stroke-opacity="0.55" stroke-linecap="round"/>
-<circle cx="870.4751660277321" cy="246.31999999999994" r="13" fill="#f47230" stroke="#ffffff" stroke-width="3"/>
-<text x="888.4751660277321" y="280.31999999999994" font-size="21" font-weight="700" text-anchor="start" fill="#191919">DuplexJev-32B-Para</text>
-<text x="888.4751660277321" y="304.31999999999994" font-size="17" text-anchor="start" fill="#5c5c5c" style="font-variant-numeric: tabular-nums">99% · 12/12 correct · 2.36 s</text>
+<line x1="816.4012679873997" x2="1026.0355613265926" y1="247.75999999999993" y2="247.75999999999993" stroke="#f47230" stroke-width="2" stroke-opacity="0.55" stroke-linecap="round"/>
+<circle cx="870.4751660277321" cy="247.75999999999993" r="13" fill="#f47230" stroke="#ffffff" stroke-width="3"/>
+<text x="888.4751660277321" y="281.75999999999993" font-size="21" font-weight="700" text-anchor="start" fill="#191919">DuplexJev-32B-Para</text>
+<text x="888.4751660277321" y="305.75999999999993" font-size="17" text-anchor="start" fill="#5c5c5c" style="font-variant-numeric: tabular-nums">99% · 12/12 correct · 2.36 s</text>
 </g>
 <g><title>Decagon Decibel-30B-A3B: 87.3% score, 11/12 correct, median 3.48 s (range 1.83–3.89 s)</title>
-<line x1="779.1663829994696" x2="1049.8819660985146" y1="489.08000000000004" y2="489.08000000000004" stroke="#00b894" stroke-width="2" stroke-opacity="0.55" stroke-linecap="round"/>
-<circle cx="1009.8982439166508" cy="489.08000000000004" r="13" fill="#00b894" stroke="#ffffff" stroke-width="3"/>
-<text x="991.8982439166508" y="447.08000000000004" font-size="21" font-weight="700" text-anchor="end" fill="#191919">Decagon Decibel-30B-A3B</text>
-<text x="991.8982439166508" y="471.08000000000004" font-size="17" text-anchor="end" fill="#5c5c5c" style="font-variant-numeric: tabular-nums">87% · 11/12 correct · 3.48 s</text>
+<line x1="779.1663829994696" x2="1049.8819660985146" y1="511.94000000000005" y2="511.94000000000005" stroke="#00b894" stroke-width="2" stroke-opacity="0.55" stroke-linecap="round"/>
+<circle cx="1009.8982439166508" cy="511.94000000000005" r="13" fill="#00b894" stroke="#ffffff" stroke-width="3"/>
+<text x="991.8982439166508" y="469.94000000000005" font-size="21" font-weight="700" text-anchor="end" fill="#191919">Decagon Decibel-30B-A3B</text>
+<text x="991.8982439166508" y="493.94000000000005" font-size="17" text-anchor="end" fill="#5c5c5c" style="font-variant-numeric: tabular-nums">87% · 11/12 correct · 3.48 s</text>
 </g>
 <g><title>shlv/AudioJev-3B: 81.4% score, 10/12 correct, median 0.59 s (range 0.35–1.63 s)</title>
-<line x1="185.33930246943407" x2="737.6177705417687" y1="609.4399999999998" y2="609.4399999999998" stroke="#00b894" stroke-width="2" stroke-opacity="0.55" stroke-linecap="round"/>
-<circle cx="372.802609230362" cy="609.4399999999998" r="13" fill="#00b894" stroke="#ffffff" stroke-width="3"/>
-<text x="390.802609230362" y="567.4399999999998" font-size="21" font-weight="700" text-anchor="start" fill="#191919">shlv/AudioJev-3B</text>
-<text x="390.802609230362" y="591.4399999999998" font-size="17" text-anchor="start" fill="#5c5c5c" style="font-variant-numeric: tabular-nums">81% · 10/12 correct · 0.59 s</text>
+<line x1="185.33930246943407" x2="737.6177705417687" y1="642.9199999999998" y2="642.9199999999998" stroke="#00b894" stroke-width="2" stroke-opacity="0.55" stroke-linecap="round"/>
+<circle cx="372.802609230362" cy="642.9199999999998" r="13" fill="#00b894" stroke="#ffffff" stroke-width="3"/>
+<text x="390.802609230362" y="600.9199999999998" font-size="21" font-weight="700" text-anchor="start" fill="#191919">shlv/AudioJev-3B</text>
+<text x="390.802609230362" y="624.9199999999998" font-size="17" text-anchor="start" fill="#5c5c5c" style="font-variant-numeric: tabular-nums">81% · 10/12 correct · 0.59 s</text>
 </g>
 <g><title>Clef-omni, self-hosted: 95.1% score, 12/12 correct, median 1.13 s (range 0.97–3.07 s)</title>
-<line x1="551.2853550848022" x2="964.896538778144" y1="329.96000000000015" y2="329.96000000000015" stroke="#00b894" stroke-width="2" stroke-opacity="0.55" stroke-linecap="round"/>
-<circle cx="606.0955566996699" cy="329.96000000000015" r="13" fill="#00b894" stroke="#ffffff" stroke-width="3"/>
-<text x="622.0955566996699" y="313.96000000000015" font-size="16" font-weight="600" text-anchor="start" fill="#5c5c5c">self-hosted</text></g>
-<text x="60" y="834" font-size="15" fill="#8a8a8a">Bars show the fastest and slowest clip. Times include the network from the test laptop: DuplexJev ran on its free</text>
-<text x="60" y="856" font-size="15" fill="#8a8a8a">trial API in mainland China; Decibel, AudioJev and Clef-omni (self-hosted) through an SSM tunnel to one AWS g7e.4xlarge.</text>
-<text x="60" y="878" font-size="15" fill="#8a8a8a">Six clips is a smoke test, not a benchmark.  github.com/alerios/voice-jev</text>
+<line x1="551.2853550848022" x2="964.896538778144" y1="338.78000000000014" y2="338.78000000000014" stroke="#00b894" stroke-width="2" stroke-opacity="0.55" stroke-linecap="round"/>
+<circle cx="606.0955566996699" cy="338.78000000000014" r="13" fill="#00b894" stroke="#ffffff" stroke-width="3"/>
+<text x="622.0955566996699" y="322.78000000000014" font-size="16" font-weight="600" text-anchor="start" fill="#5c5c5c">self-hosted</text></g>
+<g><title>Qwen-Audio-3.1-Jev, self-hosted: 81.1% score, 10/12 correct, median 0.84 s (range 0.46–1.32 s)</title>
+<line x1="283.4502063290575" x2="661.8884219140093" y1="649.5800000000002" y2="649.5800000000002" stroke="#00b894" stroke-width="2" stroke-opacity="0.55" stroke-linecap="round"/>
+<circle cx="499.62808350660987" cy="649.5800000000002" r="13" fill="#00b894" stroke="#ffffff" stroke-width="3"/>
+<text x="481.62808350660987" y="683.5800000000002" font-size="21" font-weight="700" text-anchor="end" fill="#191919">Qwen-Audio-3.1-Jev, self-hosted</text>
+<text x="481.62808350660987" y="707.5800000000002" font-size="17" text-anchor="end" fill="#5c5c5c" style="font-variant-numeric: tabular-nums">81% · 10/12 correct · 0.84 s</text>
+</g>
+<g><title>Qwen-Audio-3.1-Jev-Tiny: 51.8% score, 6/12 correct, median 4.12 s (range 2.56–5.53 s)</title>
+<line x1="899.6778328687499" x2="1140.0" y1="785.0" y2="785.0" stroke="#8e5bd9" stroke-width="2" stroke-opacity="0.55" stroke-linecap="round"/>
+<path d="M1056.5040691717572 775.0 L1084.5040691717572 775.0 L1070.5040691717572 799.0 Z" fill="#8e5bd9" stroke="#ffffff" stroke-width="3" stroke-linejoin="round"/>
+<text x="1046.5040691717572" y="707.0" font-size="21" font-weight="700" text-anchor="end" fill="#191919">Qwen-Audio-3.1-Jev-Tiny</text>
+<text x="1046.5040691717572" y="731.0" font-size="17" text-anchor="end" fill="#5c5c5c" style="font-variant-numeric: tabular-nums">52% · 6/12 correct · 4.12 s</text>
+<text x="1046.5040691717572" y="755.0" font-size="17" text-anchor="end" fill="#5c5c5c" style="font-variant-numeric: tabular-nums">below the axis</text>
+</g>
+<g><title>Jev-Tiny, local CPU: 52.3% score, 6/12 correct, median 13.23 s (range 9.4–24.39 s)</title>
+<line x1="1140.0" x2="1140.0" y1="785.0" y2="785.0" stroke="#c2255c" stroke-width="2" stroke-opacity="0.55" stroke-linecap="round"/>
+<path d="M1126.0 775.0 L1154.0 775.0 L1140.0 799.0 Z" fill="#c2255c" stroke="#ffffff" stroke-width="3" stroke-linejoin="round"/>
+<text x="1116.0" y="615.0" font-size="21" font-weight="700" text-anchor="end" fill="#191919">Jev-Tiny, local CPU</text>
+<text x="1116.0" y="639.0" font-size="17" text-anchor="end" fill="#5c5c5c" style="font-variant-numeric: tabular-nums">52% · 6/12 correct · 13.23 s</text>
+<text x="1116.0" y="663.0" font-size="17" text-anchor="end" fill="#5c5c5c" style="font-variant-numeric: tabular-nums">below the axis and slower than 5 s</text>
+</g>
+<text x="60" y="879" font-size="15" fill="#8a8a8a">Bars: fastest to slowest clip; a triangle is clamped to the plot edge (real values in its label). Times include the network from the laptop:</text>
+<text x="60" y="901" font-size="15" fill="#8a8a8a">DuplexJev on its free trial API (mainland China); Decibel, AudioJev, Clef-omni self-hosted via an SSM tunnel to one AWS g7e.4xlarge; Jev-Tiny on a</text>
+<text x="60" y="923" font-size="15" fill="#8a8a8a">Hugging Face Space (queueing included) and on this laptop's CPU. Qwen Jev self-hosted:</text>
+<text x="60" y="945" font-size="15" fill="#8a8a8a">run and timed on the AWS box itself (no network). Six clips is a smoke test, not a benchmark.  github.com/alerios/voice-jev</text>
 </svg>

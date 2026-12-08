@@ -1,8 +1,9 @@
-# Self-hosted decision model on an AWS GPU (Decibel)
+# Self-hosted decision models on an AWS GPU
 
 A disposable GPU box for testing self-hosted decision models through the Decision Engine's `http_generic` provider:
-[Decagon Decibel-30B-A3B-v0](https://huggingface.co/decagon-ai/Decibel-30B-A3B-v0) (`MODEL=decibel`, the default) or
-[Cloudflare Clef-omni](https://huggingface.co/Cloudflare/clef-omni) (`MODEL=clef-omni ./up.sh`, profile `clef-omni-aws`). It is built to be short-lived:
+[Decagon Decibel-30B-A3B-v0](https://huggingface.co/decagon-ai/Decibel-30B-A3B-v0) (`MODEL=decibel`, the default),
+[Cloudflare Clef-omni](https://huggingface.co/Cloudflare/clef-omni) (`MODEL=clef-omni ./up.sh`, profile `clef-omni-aws`) or
+[Qwen-Audio-3.1-Jev](https://huggingface.co/FunAudioLLM/Qwen-Audio-3.1-Jev) (`MODEL=qwen-audio-jev ./up.sh`, see below). It is built to be short-lived:
 **it deletes itself**, and `down.sh` removes everything it created.
 
 ## What gets created
@@ -68,6 +69,23 @@ aws events list-rules --name-prefix voice-jev-gpu --query 'Rules[].Name'
 - Clips longer than 30 s and prompts over 8,192 tokens are rejected, never truncated.
 - Measured speed here is the publisher's plain Transformers path, not their faster grouped-expert runtime
   (121 ms on an H200), so expect slower numbers.
+
+## MODEL=qwen-audio-jev
+
+The full Qwen-Audio-3.1-Jev (about 35B MoE, A3B active, about 65 GiB BF16, licence CC BY-NC-SA 4.0) on one `g7e.4xlarge`.
+Instead of a custom server the box runs **the model's own Hugging Face Space app** (`FunAudioLLM/qwen-audio-jev`) on
+`127.0.0.1:7860`, so the engine's `qwen_audio_jev` adapter works unchanged: point its `space` param at
+`http://127.0.0.1:7860` (the `qwen-audio-jev-hf` profile with `--param space=http://127.0.0.1:7860`).
+The ZeroGPU decorators are no-ops off Spaces.
+
+- Pinned: weights `be16029396113b809b8ca5212b7851152f67fda4`, Space `e435ffef93ec2f6cf9c24ec6db7f08fd30d4e8f4`
+  (override with `QWEN_REVISION` / `QWEN_SPACE_REVISION`). Both repos are public: no Hugging Face token is used or sent.
+- Patched on the box (two `sed` edits, see `user-data-qwen.sh.tpl`): the weights are loaded at the pinned revision, and the MCP endpoint is switched off.
+- Stack: torch 2.10.0, gradio 6.32.0, transformers 5.3.0, spaces 0.52.1 (the Space's own pins). Same off-switches, no inbound ports, SSM only, TTL 120 min.
+- Setup is longer than the other models (about 65 GiB of weights, then a load of several minutes into the GPU); `./status.sh` shows `qwen-app:200` when the app answers.
+- Benchmarks are run on the box itself (the engine and clips are cloned there at `BENCH_BASE`, the branch code sent over SSM), so
+  times are end to end on the box, not comparable to laptop-to-API times. Calls are served one at a time (Gradio queue), so the
+  per-clip time is the sum of the 12 question calls.
 
 ## Clef-omni density spike (baseline, replicas, batching)
 
