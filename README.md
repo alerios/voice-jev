@@ -11,7 +11,7 @@
   <img alt="Python 3.12" src="https://img.shields.io/badge/python-3.12-3776ab?logo=python&logoColor=white">
   <img alt="FastAPI" src="https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white">
   <img alt="uv" src="https://img.shields.io/badge/uv-managed-de5fe9?logo=uv&logoColor=white">
-  <img alt="6 decision providers" src="https://img.shields.io/badge/decision%20providers-6-b4531a">
+  <img alt="7 decision providers" src="https://img.shields.io/badge/decision%20providers-7-b4531a">
   <a href="https://alerios.github.io/media-engine/demo/"><img alt="Phone-call demo" src="https://img.shields.io/badge/demo-phone%20calls-0b7285"></a>
 </p>
 
@@ -46,8 +46,8 @@ asks the decision model a few closed questions and branches on the answer.
 
 | Part | State |
 |---|---|
-| [Decision Engine](engine/) | **Working.** `POST /v1/decide`, six providers, 88 unit tests, verified live against Gemini Decision 1, Cloudflare Clef-omni (API and self-hosted), DuplexJev, Decagon Decibel and shlv/AudioJev |
-| [Smoke benchmark](docs/bench/) | **Done:** 5 models (6 setups) × 6 phone clips (below). Full bench (calibration, coverage, cost per provider) planned |
+| [Decision Engine](engine/) | **Working.** `POST /v1/decide`, seven providers, 133 unit tests, verified live against Gemini Decision 1, Cloudflare Clef-omni (API and self-hosted), DuplexJev, Decagon Decibel, shlv/AudioJev and Qwen-Audio-3.1-Jev-Tiny (the full Qwen-Audio-3.1-Jev is implemented, but its free Space quota ran out before it could be scored) |
+| [Smoke benchmark](docs/bench/) | **Done:** 6 models (8 setups) × 6 phone clips (below). Full bench (calibration, coverage, cost per provider) planned |
 | [Disposable AWS GPU](infra/aws-gpu/) | **Working.** Self-hosts Decibel, Clef-omni or AudioJev on one GPU with three automatic off-switches |
 | [voice-app](voice-app/) | **Working.** The call app: speaks the call-app protocol (jambonz-compatible), detects turns with Silero VAD, handles barge-in, plays TTS prompts (Gemini or Cloudflare), runs scripted dialogues and writes a log per call |
 | Phone calls end to end | **Working** with [media-engine](https://github.com/alerios/media-engine): three recorded calls with a real Gemini decision and Cloudflare TTS ([demo](https://alerios.github.io/media-engine/demo/)) |
@@ -56,10 +56,10 @@ asks the decision model a few closed questions and branches on the answer.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/bench/accuracy-vs-speed-dark.svg">
-  <img alt="Scatter of accuracy score against median time per clip for five audio decision models" src="docs/bench/accuracy-vs-speed.svg">
+  <img alt="Scatter of accuracy score against median time per clip for six audio decision models" src="docs/bench/accuracy-vs-speed.svg">
 </picture>
 
-Five audio decision models (six setups: Clef-omni both as Cloudflare’s API and self-hosted), the same 12 closed questions on 6 phone clips (8 kHz):
+Six audio decision models (eight setups: Clef-omni both as Cloudflare’s API and self-hosted, Jev-Tiny both on a Hugging Face Space and on this laptop’s CPU), the same 12 closed questions on 6 phone clips (8 kHz):
 
 - **Answering-machine detection:** who picked up an outbound call (person, machine, call-screening assistant, other), on three real recordings.
 - **Inbound appointment turn:** did the caller confirm, decline or ask to change, do they want a human, and how frustrated are they, on three synthetic callers (warm, hesitant, angry).
@@ -72,17 +72,22 @@ Five audio decision models (six setups: Clef-omni both as Cloudflare’s API and
 | Google Gemini Decision 1 | Gemini API | 12 / 12 | 94% | 1.11 s |
 | Decagon Decibel-30B-A3B | self-hosted, AWS g7e.4xlarge | 11 / 12 | 87% | 3.48 s |
 | shlv/AudioJev-3B | self-hosted, AWS g7e.4xlarge | 10 / 12 | 81% | 0.59 s |
+| Qwen-Audio-3.1-Jev-Tiny | Hugging Face Space (CPU), times include queueing | 6 / 12 | 52% | 4.12 s |
+| Qwen-Audio-3.1-Jev-Tiny | local CPU (this laptop, SDK), questions one after another | 6 / 12 | 52% | 13.2 s |
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/bench/per-clip-dark.svg">
-  <img alt="Per-clip table: each model's answer, probability on the right answer and time for each of the six clips" src="docs/bench/per-clip.svg">
+  <img alt="Per-clip table: each setup's answer, probability on the right answer and time for each of the six clips" src="docs/bench/per-clip.svg">
 </picture>
 
 - **Accuracy score** is the probability the model put on the right answer, averaged over the 12 questions, so a hesitant right answer counts for less than a confident one. For yes/no and frustration questions, the right side of 0.5 (calm or mild against high or angry) counts as right.
 - **Time** is end to end from the test laptop, so it includes the network. Decibel ran on the publisher’s plain Transformers path, not their optimised runtime (121 ms on an H200), through an SSM tunnel.
 - **Self-hosting Clef-omni gave the same answers as Cloudflare’s API** (probabilities within 0.01), with about 0.18 s of GPU time per clip for all its questions together.
+- **Qwen-Audio-3.1-Jev (full, ~35B MoE):** the engine adapter and profile (`qwen-audio-jev-hf`) are done and tested, but the free ZeroGPU quota of the Hugging Face Space ran out during the first run (`You have exceeded your ZeroGPU runs limit`, HTTP 429) and had not come back after about 40 minutes of retries, so it has no score here. Nothing was paid for or subscribed to.
+- **Jev-Tiny** gave the same answers on the Space and on local CPU (probabilities within about 0.1): it is right on both voicemails, the “yes” caller’s booking answer and the angry caller, but took the call screener for a machine, read both calm callers as wanting a human (0.88 to 0.98) and as angry, and read “Friday is no good… Monday instead?” as “no”. Local CPU time is a warm resident model, questions one after another, on a busy laptop (load average above 10); the model load took about 30 s.
+- **Candidate order matters for Jev-Tiny:** with the choice candidates reversed, the top answer was the same on all six choice questions (4 of 6 right either way), but the probability on the right answer moved by up to 0.29 (angry caller 0.92 to 0.63, call screener 0.28 to 0.43, “different day” 0.05 to 0.21). Per-question rows: [results-2026-12-08-order.csv](docs/bench/results-2026-12-08-order.csv).
 - **Misses:** Decibel read “Friday is no good, could we do Monday?” as declining (0.60) rather than changing (0.40). AudioJev answered “wants a human” with about 1.00 for every caller.
-- **Six clips is a smoke test, not a benchmark.** Per-question results are in [docs/bench/results-2026-11-27.csv](docs/bench/results-2026-11-27.csv); `docs/bench/summarize.py` rebuilds the scores from engine runs; `make_chart.py` and `make_table.py` redraw both images.
+- **Six clips is a smoke test, not a benchmark.** Per-question results are in [docs/bench/results-2026-11-27.csv](docs/bench/results-2026-11-27.csv) (the Jev-Tiny rows were added on 2026-12-08; raw runs in `docs/bench/raw-2026-12-08/`); `docs/bench/run_matrix.py` runs the matrix through an engine profile and `summarize.py` rebuilds the scores; `make_chart.py` and `make_table.py` redraw both images.
 
 ## Demo
 
@@ -158,10 +163,11 @@ sequenceDiagram
 | Google Gemini Decision 1 | Cloud API (`gemini_decision`) | Google API terms |
 | Cloudflare Clef-omni | Workers AI API (`clef_omni`) | Cloudflare terms; open weights Apache-2.0 |
 | DuplexJev | Hugging Face Space (`duplexjev`); its trial API was used once for the benchmark | CC BY-NC 4.0: evaluation only |
+| Qwen-Audio-3.1-Jev and Jev-Tiny (FunAudioLLM) | Hugging Face Space `FunAudioLLM/qwen-audio-jev` (`qwen_audio_jev`, profiles `qwen-audio-jev-hf` and `qwen-audio-jev-tiny-hf`); Tiny also runs locally on a CPU through its SDK | CC BY-NC-SA 4.0: evaluation only |
 | shlv/AudioJev | Self-hosted, its own `/v1/systemone` server (called directly: its request shape differs from `http_generic`) | Qwen Research: evaluation only |
 | Decagon Decibel-30B-A3B | Self-hosted behind a System One wrapper (`http_generic`) | Apache-2.0 |
 
-DuplexJev runs on a free shared GPU through its Hugging Face Space. AudioJev and
+DuplexJev and Qwen-Audio-3.1-Jev run on free shared GPUs through their Hugging Face Spaces (a free account's ZeroGPU quota is small and can run out mid-run); Jev-Tiny runs on CPU. AudioJev and
 Decibel need an NVIDIA GPU: about 10 GB for AudioJev, one 80 GB card for Decibel.
 Adding any other model takes one adapter file, one registry entry and one profile.
 
