@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Launch the Decibel GPU test box with three independent off-switches:
+# Launch the GPU test box (Decibel or Clef-omni) with three independent off-switches:
 #  1. on-box hard TTL (shutdown -h +TTL_MIN, shutdown behaviour = terminate)
 #  2. CloudWatch alarm: terminate after 45 min with CPU < 2%
 #  3. EventBridge rule (built-in terminate-instance target): terminate after REAPER_HOURS no matter what
@@ -25,28 +25,30 @@ SG=$(aws ec2 create-security-group --group-name "voice-jev-gpu-$(date +%s)" --de
   --vpc-id "$VPC_ID" --tag-specifications 'ResourceType=security-group,Tags=[{Key=project,Value=voice-jev}]' --query GroupId --output text)
 echo "SG=$SG" > "$STATE"
 
-# Which model to serve: MODEL=decibel (default) or MODEL=clef-omni, from config.env or the environment.
+# Which model to serve: MODEL=decibel (default), clef-omni or qwen-audio-jev, from config.env or the environment.
 MODEL=${MODEL:-decibel}
 case "$MODEL" in
   decibel)   REPO=decagon-ai/Decibel-30B-A3B-v0; REV=${REVISION:-75e3e50ed25d10fa7d1f7a1b57133ba261947e33}; PY=3.11
-             SERVER=decibel_server.py; PIP='uv pip install -p .venv -r "$M/requirements.txt" fastapi "uvicorn[standard]"' ;;
+             PIP='uv pip install -p .venv -r "$M/requirements.txt" fastapi "uvicorn[standard]"' ;;
   clef-omni) REPO=Cloudflare/clef-omni; REV=${CLEF_REVISION:-189097bdeaaaea246bd876310d4ae30f9a50415a}; PY=3.12
-             SERVER=clef_server.py; PIP='uv pip install -p .venv "torch==2.11.0" torchvision "transformers==5.10.2" accelerate safetensors pillow av soundfile numpy fastapi "uvicorn[standard]"' ;;
+             PIP='uv pip install -p .venv "torch==2.11.0" torchvision "transformers==5.10.2" accelerate safetensors pillow av soundfile numpy fastapi "uvicorn[standard]"' ;;
   qwen-audio-jev) REPO=FunAudioLLM/Qwen-Audio-3.1-Jev; REV=${QWEN_REVISION:-be16029396113b809b8ca5212b7851152f67fda4}; PY=3.12
              SPACE_REV=${QWEN_SPACE_REVISION:-e435ffef93ec2f6cf9c24ec6db7f08fd30d4e8f4}   # the Space app, run as is on 127.0.0.1:7860
              BENCH_BASE=${BENCH_BASE:-e30c112b3a90457a9b7416201c389b422b6ab642}           # voice-jev commit cloned on the box
-             SERVER=decibel_server.py; PIP=""; TPL_FILE=user-data-qwen.sh.tpl ;;
+             PIP="" ;;   # its own template (user-data-qwen.sh.tpl) installs the Space's pinned stack
   *) echo "Unknown MODEL=$MODEL (use decibel, clef-omni or qwen-audio-jev)"; exit 1 ;;
 esac
-TPL_FILE=${TPL_FILE:-user-data.sh.tpl}
-UD=$(SPACE_REV="${SPACE_REV:-}" BENCH_BASE="${BENCH_BASE:-}" TTL_MIN="$TTL_MIN" MODEL="$MODEL" REPO="$REPO" REV="$REV" PY="$PY" PIP="$PIP" SERVER="$D/$SERVER" TPL="$D/$TPL_FILE" python3 -c '
-import base64, os
-t = open(os.environ["TPL"]).read()
-for k, v in {"__TTL_MIN__": os.environ["TTL_MIN"], "__MODEL_NAME__": os.environ["MODEL"], "__MODEL_REPO__": os.environ["REPO"],
-             "__REVISION__": os.environ["REV"], "__SPACE_REVISION__": os.environ["SPACE_REV"], "__BENCH_BASE__": os.environ["BENCH_BASE"], "__PYTHON__": os.environ["PY"], "__PIP_INSTALL__": os.environ["PIP"],
-             "__SERVER_B64__": base64.b64encode(open(os.environ["SERVER"], "rb").read()).decode()}.items():
-    t = t.replace(k, v)
-print(t)')
+# Clef knobs (all optional, from config.env or the environment): CLEF_MODE=lock|batch, CLEF_BATCH_MAX, CLEF_BATCH_WAIT_MS,
+# CLEF_BATCH_TOKEN_BUDGET, CLEF_QUEUE_MAX, CLEF_REPLICAS=K (ports 8000..8000+K-1; stops early if the GPU is full),
+# CLEF_REPLICAS_FORCE=1 (skip that memory check), CLEF_MPS=1 (start the CUDA MPS daemon first).
+# RIG_SG_ID: a load-rig security group allowed to reach 8000..8000+K-1; without it the server stays on 127.0.0.1.
+CLEF_REPLICAS=${CLEF_REPLICAS:-1}
+CLEF_GPUS=${CLEF_GPUS:-}   # auto|N: one server per GPU on a multi-GPU box (ports 8000+i); exclusive with CLEF_REPLICAS>1
+[ -n "${RIG_SG_ID:-}" ] && CLEF_BIND=0.0.0.0 || CLEF_BIND=127.0.0.1
+UD=$(SPACE_REV="${SPACE_REV:-}" BENCH_BASE="${BENCH_BASE:-}" TTL_MIN="$TTL_MIN" MODEL="$MODEL" REPO="$REPO" REV="$REV" PY="$PY" PIP="$PIP" CLEF_REPLICAS="$CLEF_REPLICAS" CLEF_GPUS="$CLEF_GPUS" CLEF_BIND="$CLEF_BIND" \
+  CLEF_MODE="${CLEF_MODE:-}" CLEF_BATCH_MAX="${CLEF_BATCH_MAX:-}" CLEF_BATCH_WAIT_MS="${CLEF_BATCH_WAIT_MS:-}" \
+  CLEF_BATCH_TOKEN_BUDGET="${CLEF_BATCH_TOKEN_BUDGET:-}" CLEF_QUEUE_MAX="${CLEF_QUEUE_MAX:-}" CLEF_REPLICAS_FORCE="${CLEF_REPLICAS_FORCE:-}" CLEF_MPS="${CLEF_MPS:-}" \
+  python3 "$D/render_user_data.py") || { aws ec2 delete-security-group --group-id "$SG"; rm -f "$STATE"; exit 1; }
 IID=""
 for SUBNET in $SUBNET_ID; do   # SUBNET_ID may list several subnets; the first with capacity wins
 IID=$(aws ec2 run-instances --image-id "$AMI" --instance-type "$INSTANCE_TYPE" --subnet-id "$SUBNET" \
@@ -62,6 +64,12 @@ done
 rm -f "$D/.launch-err"
 if [ -z "$IID" ]; then aws ec2 delete-security-group --group-id "$SG"; rm -f "$STATE"; echo "Launch failed; nothing left behind."; exit 1; fi
 echo "IID=$IID" >> "$STATE"
+NPORTS=$CLEF_REPLICAS; [ -n "$CLEF_GPUS" ] && NPORTS=8   # one port per GPU (up to 8)
+if [ -n "${RIG_SG_ID:-}" ]; then   # the rig reaches the replicas directly; nothing else is opened
+  aws ec2 authorize-security-group-ingress --group-id "$SG" --ip-permissions \
+    "IpProtocol=tcp,FromPort=8000,ToPort=$((8000+NPORTS-1)),UserIdGroupPairs=[{GroupId=$RIG_SG_ID,Description=voice-jev-load-rig}]" >/dev/null
+  echo "Ingress: tcp 8000-$((8000+NPORTS-1)) from $RIG_SG_ID only (servers bind 0.0.0.0)."
+fi
 
 ALARM="voice-jev-gpu-idle-$IID"
 aws cloudwatch put-metric-alarm --alarm-name "$ALARM" --namespace AWS/EC2 --metric-name CPUUtilization \

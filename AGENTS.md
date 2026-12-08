@@ -22,7 +22,7 @@ Only the Decision Engine (`engine/`) is built. The bench, media-bridge vendor an
 | `data/clips/` | The six benchmark clips (committed; personal data silenced) |
 | `docs/bench/` | Benchmark results (CSV, summary) and the scripts that draw the charts |
 | `docs/demo/` | Recorded terminal demo and `record_demo.py` |
-| `infra/aws-gpu/` | Disposable GPU box for self-hosted models, with automatic off-switches |
+| `infra/aws-gpu/` | Disposable GPU box for self-hosted models, with automatic off-switches. Clef density spike tools: `clef_server.py` (lock/batch), `clef_batcher.py`, `clef_bench.py`, `clef_parity.py`; tests in `infra/aws-gpu/tests` |
 
 ## Commands
 
@@ -34,6 +34,8 @@ uv run pytest -q                          # all tests; must stay green, no netwo
 uv run uvicorn --factory decision_engine.api:app --port 8088
 uv run decide-smoke --profile mock-default --audio ../data/clips/amd/voicemail.wav --questions questions/amd.yaml
 ```
+
+GPU-box tooling tests (CPU, fakes): `cd engine && uv run pytest -q -c ../infra/aws-gpu/pytest.ini ../infra/aws-gpu/tests`.
 
 Live vendor calls need keys in the repo-root `.env` (copy `.env.example`). Use `mock-default` when you don't need a real vendor.
 Deterministic outcomes for scripted/load tests: profile `mock-confirm-yes` (confirm=yes, no human) or `mock-confirm-human` (wants_human 0.95, confirm=other).
