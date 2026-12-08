@@ -46,8 +46,8 @@ asks the decision model a few closed questions and branches on the answer.
 
 | Part | State |
 |---|---|
-| [Decision Engine](engine/) | **Working.** `POST /v1/decide`, seven providers, 133 unit tests, verified live against Gemini Decision 1, Cloudflare Clef-omni (API and self-hosted), DuplexJev, Decagon Decibel, shlv/AudioJev and Qwen-Audio-3.1-Jev-Tiny (the full Qwen-Audio-3.1-Jev is implemented, but its free Space quota ran out before it could be scored) |
-| [Smoke benchmark](docs/bench/) | **Done:** 6 models (8 setups) × 6 phone clips (below). Full bench (calibration, coverage, cost per provider) planned |
+| [Decision Engine](engine/) | **Working.** `POST /v1/decide`, seven providers, 143 unit tests, verified live against Gemini Decision 1, Cloudflare Clef-omni (API and self-hosted), DuplexJev, Decagon Decibel, shlv/AudioJev, Qwen-Audio-3.1-Jev-Tiny and the full Qwen-Audio-3.1-Jev (verified self-hosted, its own Space app on AWS, after its free Space quota ran out) |
+| [Smoke benchmark](docs/bench/) | **Done:** 7 models (9 setups) × 6 phone clips (below). Full bench (calibration, coverage, cost per provider) planned |
 | [Disposable AWS GPU](infra/aws-gpu/) | **Working.** Self-hosts Decibel, Clef-omni, AudioJev or Qwen-Audio-3.1-Jev on one GPU with three automatic off-switches |
 | [voice-app](voice-app/) | **Working.** The call app: speaks the call-app protocol (jambonz-compatible), detects turns with Silero VAD, handles barge-in, plays TTS prompts (Gemini or Cloudflare), runs scripted dialogues and writes a log per call |
 | Phone calls end to end | **Working** with [media-engine](https://github.com/alerios/media-engine): three recorded calls with a real Gemini decision and Cloudflare TTS ([demo](https://alerios.github.io/media-engine/demo/)) |
@@ -56,10 +56,10 @@ asks the decision model a few closed questions and branches on the answer.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/bench/accuracy-vs-speed-dark.svg">
-  <img alt="Scatter of accuracy score against median time per clip for six audio decision models" src="docs/bench/accuracy-vs-speed.svg">
+  <img alt="Scatter of accuracy score against median time per clip for seven audio decision models" src="docs/bench/accuracy-vs-speed.svg">
 </picture>
 
-Six audio decision models (nine setups: Clef-omni both as Cloudflare’s API and self-hosted, Qwen-Audio-3.1-Jev on a GPU box, Jev-Tiny both on a Hugging Face Space and on this laptop’s CPU), the same 12 closed questions on 6 phone clips (8 kHz):
+Seven audio decision models (nine setups: Clef-omni both as Cloudflare’s API and self-hosted, Qwen-Audio-3.1-Jev on a GPU box, Jev-Tiny both on a Hugging Face Space and on this laptop’s CPU), the same 12 closed questions on 6 phone clips (8 kHz):
 
 - **Answering-machine detection:** who picked up an outbound call (person, machine, call-screening assistant, other), on three real recordings.
 - **Inbound appointment turn:** did the caller confirm, decline or ask to change, do they want a human, and how frustrated are they, on three synthetic callers (warm, hesitant, angry).
@@ -86,7 +86,7 @@ Six audio decision models (nine setups: Clef-omni both as Cloudflare’s API and
 - **Self-hosting Clef-omni gave the same answers as Cloudflare’s API** (probabilities within 0.01), with about 0.18 s of GPU time per clip for all its questions together.
 - **Qwen-Audio-3.1-Jev (full, ~35B MoE)** ran on one AWS g7e.4xlarge (the model’s own Space app at a pinned revision, `infra/aws-gpu` with `MODEL=qwen-audio-jev`), because the free ZeroGPU quota of the Hugging Face Space ran out. **Its time is not comparable with the other rows:** the engine and the clips ran on the same box, so there is no network and no queueing (the 12 questions of a clip are served one after another, and the time is per clip). It is right on every choice question (6 of 6, both candidate orders), on both wants-human questions and on the angry caller’s mood; its two misses are the same as Jev-Tiny’s mood miss, calling both calm callers (“different day” and “yes”) angry (0.58 and 0.67 on angry). Reversing the candidates kept the top answer on all six choice questions; the probability on the right answer moved by at most 0.12 (voicemail after a ringtone 0.99 to 0.87).
 - **Jev-Tiny** gave the same answers on the Space and on local CPU (probabilities within about 0.1): it is right on both voicemails, the “yes” caller’s booking answer and the angry caller, but took the call screener for a machine, read both calm callers as wanting a human (0.88 to 0.98) and as angry, and read “Friday is no good… Monday instead?” as “no”. Local CPU time is a warm resident model, questions one after another, on a busy laptop (load average above 10); the model load took about 30 s.
-- **Candidate order matters for Jev-Tiny:** with the choice candidates reversed, the top answer was the same on all six choice questions (4 of 6 right either way), but the probability on the right answer moved by up to 0.29 (angry caller 0.92 to 0.63, call screener 0.28 to 0.43, “different day” 0.05 to 0.21). Per-question rows: [results-2026-12-08-order.csv](docs/bench/results-2026-12-08-order.csv).
+- **Candidate order matters for Jev-Tiny:** with the choice candidates reversed, the top answer was the same on all six choice questions (4 of 6 right either way), but the probability on the right answer moved by up to 0.29 (angry caller 0.92 to 0.63, call screener 0.28 to 0.43, “different day” 0.05 to 0.21). Per-question rows: [results-2026-12-08-order.csv](docs/bench/results-2026-12-08-order.csv) (its `ms` column is not comparable across orders: reversed rows come from choice-only runs).
 - **Misses:** Decibel read “Friday is no good, could we do Monday?” as declining (0.60) rather than changing (0.40). AudioJev answered “wants a human” with about 1.00 for every caller.
 - **Six clips is a smoke test, not a benchmark.** Per-question results are in [docs/bench/results-2026-11-27.csv](docs/bench/results-2026-11-27.csv) (the Jev-Tiny and Qwen Jev rows were added on 2026-12-08; raw runs in `docs/bench/raw-2026-12-08/`); `docs/bench/run_matrix.py` runs the matrix through an engine profile and `summarize.py` rebuilds the scores; `make_chart.py` and `make_table.py` redraw both images.
 
