@@ -39,7 +39,7 @@ def _coerce(v: str):
 
 
 async def run(profile_name: str, overrides: dict, choice_only: bool, pause: float, quota_waits: int,
-              out_path: Path) -> list[dict]:
+              out_path: Path, quota_wait_s: float, warmup: bool, resume: bool) -> list[dict]:
     from decision_engine.models import DecideRequest
     from decision_engine.profiles import DEFAULT_PROFILES_PATH, load_profiles
     from decision_engine.providers import build_provider
@@ -58,7 +58,7 @@ async def run(profile_name: str, overrides: dict, choice_only: bool, pause: floa
                              audio={"format": "wav", "data": base64.b64encode(wav).decode()})
 
     async def attempt(clip: str, kind: str):
-        """decide() with up to `quota_waits` waits of 60 s on a quota (429) error; the time is of the good attempt only."""
+        """decide() with up to `quota_waits` waits of `quota_wait_s` on a quota (429) error; the time is of the good attempt only."""
         for n in range(quota_waits + 1):
             t0 = time.perf_counter()
             try:
@@ -67,11 +67,14 @@ async def run(profile_name: str, overrides: dict, choice_only: bool, pause: floa
                 print(f"  {clip}: {e.code} ({e.status}): {str(e)[:120]}", flush=True)
                 if e.code != "quota_exceeded" or n == quota_waits:
                     raise
-                await asyncio.sleep(60)
+                await asyncio.sleep(quota_wait_s)
 
-    await attempt("yes-book-it", "confirm")  # warm-up, not recorded
-    out: list[dict] = []
+    if warmup:
+        await attempt("yes-book-it", "confirm")  # warm-up, not recorded
+    out: list[dict] = json.loads(out_path.read_text()) if resume and out_path.exists() else []
     for clip, kind in CLIPS:
+        if any(r["clip"] == clip for r in out):
+            continue
         resp, total, waits = await attempt(clip, kind)
         out.append({"clip": clip, "meta": {"vendor_ms": resp.latencyMs["vendor"], "total_ms": total,
                                            "quota_waits": waits}, "answers": resp.answers})
@@ -87,9 +90,12 @@ if __name__ == "__main__":
     ap.add_argument("--out", required=True, type=Path)
     ap.add_argument("--param", action="append", default=[], metavar="KEY=VALUE")
     ap.add_argument("--choice-only", action="store_true")
-    ap.add_argument("--quota-waits", type=int, default=0, help="times to wait 60 s and retry on a quota error")
+    ap.add_argument("--quota-waits", type=int, default=0, help="times to wait --quota-wait-s and retry on a quota error")
+    ap.add_argument("--quota-wait-s", type=float, default=60.0)
+    ap.add_argument("--no-warmup", action="store_true", help="skip the unrecorded warm-up call (saves ZeroGPU quota)")
+    ap.add_argument("--resume", action="store_true", help="keep the clips already in --out and run only the rest")
     ap.add_argument("--pause", type=float, default=0.0, help="seconds between clips")
     a = ap.parse_args()
     load_dotenv(ROOT / ".env")
     ov = {k: _coerce(v) for k, v in (p.split("=", 1) for p in a.param)}
-    a.out.write_text(json.dumps(asyncio.run(run(a.profile, ov, a.choice_only, a.pause, a.quota_waits, a.out)), indent=1))
+    a.out.write_text(json.dumps(asyncio.run(run(a.profile, ov, a.choice_only, a.pause, a.quota_waits, a.out, a.quota_wait_s, not a.no_warmup, a.resume)), indent=1))
