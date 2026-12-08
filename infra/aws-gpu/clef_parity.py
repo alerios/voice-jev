@@ -4,11 +4,15 @@
 Fails (exit 1) when any probability, score or noul value differs by more than --tol (default 0.01), when the
 answer shapes differ, or when the chosen option flips on a case that is not a near tie.
 
-The baseline is asked one case at a time. The candidate is asked twice over: once one at a time, and then with
+The baseline is asked one case at a time (or loaded from a file saved earlier with --save-baseline, so one box
+can be the baseline in lock mode and the candidate after a reconfigure). The candidate is asked twice over: once one at a time, and then with
 every case in flight at once (--rounds times, shuffled) so a batching server really forms mixed, padded
 batches. Use --candidate-concurrent-only to skip the sequential pass.
 
   cd engine && uv run python ../infra/aws-gpu/clef_parity.py --baseline http://localhost:9100 --candidate http://localhost:9101
+  # one box: save the lock-mode answers, reconfigure to batch, then compare
+  clef_parity.py --baseline http://box:8000 --save-baseline lock.json
+  clef_parity.py --baseline-file lock.json --candidate http://box:8000
 """
 from __future__ import annotations
 
@@ -93,19 +97,30 @@ class Report:
         return not self.failures and not self.errors and self.compared > 0
 
 
-async def run_parity(cases, baseline: str, candidate: str, *, tol: float = 0.01, rounds: int = 3,
+async def run_parity(cases, baseline: str | None, candidate: str | None, *, tol: float = 0.01, rounds: int = 3,
                      sequential: bool = True, timeout: float = 120.0, client: httpx.AsyncClient | None = None,
-                     seed: int = 1) -> Report:
+                     seed: int = 1, baseline_answers: dict | None = None,
+                     base_out: dict | None = None) -> Report:
+    """`baseline_answers` (case name -> answers) replaces asking the baseline URL; `candidate` None = only collect
+    the baseline into `base_out`."""
     rep = Report()
     own = client is None
     client = client or httpx.AsyncClient()
     try:
-        base: dict[str, dict] = {}
+        base: dict[str, dict] = dict(baseline_answers or {})
         for c in cases:
+            if baseline_answers is not None:
+                if c.name not in base:
+                    rep.errors.append(f"baseline file has no answers for {c.name}")
+                continue
             try:
                 base[c.name] = await _ask(client, baseline, c.body, timeout)
             except Exception as e:  # noqa: BLE001
                 rep.errors.append(f"baseline {c.name}: {type(e).__name__}: {e}")
+        if base_out is not None:
+            base_out.update(base)
+        if candidate is None:
+            return rep
 
         def check(c, ans, how):
             if c.name not in base:
@@ -137,8 +152,10 @@ async def run_parity(cases, baseline: str, candidate: str, *, tol: float = 0.01,
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--baseline", required=True, help="base URL of the reference server (lock mode)")
-    ap.add_argument("--candidate", required=True, help="base URL of the server under test (batch mode / replica)")
+    ap.add_argument("--baseline", help="base URL of the reference server (lock mode)")
+    ap.add_argument("--baseline-file", type=Path, help="answers saved by --save-baseline instead of a live baseline")
+    ap.add_argument("--save-baseline", type=Path, help="write the baseline answers here (no --candidate: just save)")
+    ap.add_argument("--candidate", help="base URL of the server under test (batch mode / replica)")
     ap.add_argument("--tol", type=float, default=0.01)
     ap.add_argument("--rounds", type=int, default=3, help="concurrent passes of all cases on the candidate")
     ap.add_argument("--candidate-concurrent-only", action="store_true")
@@ -147,10 +164,24 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--timeout", type=float, default=120.0)
     ap.add_argument("--out", type=Path)
     a = ap.parse_args(argv)
+    if bool(a.baseline) == bool(a.baseline_file):
+        ap.error("give exactly one of --baseline and --baseline-file")
+    if not a.candidate and not a.save_baseline:
+        ap.error("give --candidate, or --save-baseline to only record the baseline")
     cases = build_workload(a.repo, a.sets.split(","), cross=True)
     print(f"{len(cases)} cases (every clip x question set), tolerance {a.tol}", file=sys.stderr)
+    saved: dict = {}
+    loaded = json.loads(a.baseline_file.read_text()) if a.baseline_file else None
     rep = asyncio.run(run_parity(cases, a.baseline, a.candidate, tol=a.tol, rounds=a.rounds,
-                                 sequential=not a.candidate_concurrent_only, timeout=a.timeout))
+                                 sequential=not a.candidate_concurrent_only, timeout=a.timeout,
+                                 baseline_answers=loaded, base_out=saved))
+    if a.save_baseline and not rep.errors:
+        a.save_baseline.write_text(json.dumps(saved, indent=1, sort_keys=True))
+        print(f"saved {len(saved)} baseline answers to {a.save_baseline}", file=sys.stderr)
+    if not a.candidate:
+        for e in rep.errors:
+            print("ERROR", e)
+        return 0 if not rep.errors and saved else 1
     for e in rep.errors:
         print("ERROR", e)
     for f in rep.failures:

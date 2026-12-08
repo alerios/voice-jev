@@ -93,3 +93,25 @@ def test_cli_exit_codes(monkeypatch, tmp_path):
     assert json.loads(out.read_text())["ok"] is False
     monkeypatch.setattr(cp, "httpx", SimpleNamespace(AsyncClient=lambda *a, **k: client_for(b=Fake(), c=Fake())))
     assert cp.main(["--baseline", "http://b", "--candidate", "http://c", "--rounds", "1"]) == 0
+
+
+async def test_baseline_from_file_and_save_only_mode():
+    saved = {}
+    async with client_for(b=Fake()) as client:
+        rep = await cp.run_parity(CASES[:3], "http://b", None, client=client, base_out=saved)
+    assert rep.errors == [] and set(saved) == {c.name for c in CASES[:3]}
+    async with client_for(c=Fake(), x=Fake()) as client:
+        ok = await cp.run_parity(CASES[:3], None, "http://c", rounds=1, client=client, baseline_answers=saved)
+        missing = await cp.run_parity(CASES[:4], None, "http://c", rounds=1, client=client, baseline_answers=saved)
+    assert ok.ok and ok.compared == 6
+    assert not missing.ok and any("no answers" in e for e in missing.errors)
+
+
+def test_cli_save_then_compare_file(monkeypatch, tmp_path):
+    monkeypatch.setattr(cp, "build_workload", lambda repo, sets, cross=False: CASES[:2])
+    monkeypatch.setattr(cp, "httpx", SimpleNamespace(AsyncClient=lambda *a, **k: client_for(b=Fake(), c=Fake())))
+    f = tmp_path / "lock.json"
+    assert cp.main(["--baseline", "http://b", "--save-baseline", str(f)]) == 0 and f.exists()
+    assert cp.main(["--baseline-file", str(f), "--candidate", "http://c", "--rounds", "1"]) == 0
+    monkeypatch.setattr(cp, "httpx", SimpleNamespace(AsyncClient=lambda *a, **k: client_for(c=Fake(nudge=0.05))))
+    assert cp.main(["--baseline-file", str(f), "--candidate", "http://c", "--rounds", "1"]) == 1
