@@ -473,6 +473,17 @@ async def test_silence_mode_cap(h):
     assert h.decide.calls == []
 
 
+async def test_silence_mode_240s_hold_ends_exactly_on_audio_time(h):
+    # outbound_amd_hold: silenceMs == maxWaitMs == 240000; fed faster than real time
+    await h.engine.start(silence_turn(silenceMs=240000, maxWaitMs=240000))
+    await asyncio.sleep(0.05)
+    i = await feed_fast(h, silence(241000))
+    assert i is not None
+    assert 240000 - 40 <= (i + 1) * FRAME_MS <= 240000 + 80
+    assert h.results[0][1].source == "silence"
+    assert h.decide.calls == []
+
+
 async def test_silence_counted_from_turn_start_when_nobody_speaks(h):
     await h.engine.start(silence_turn(silenceMs=1200, maxWaitMs=60000))
     await asyncio.sleep(0.05)
