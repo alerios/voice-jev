@@ -6,6 +6,12 @@
 set -euo pipefail
 D=$(cd "$(dirname "$0")" && pwd); source "$D/config.env"; export AWS_PROFILE AWS_REGION
 STATE="$D/.state"; [ -f "$STATE" ] && { echo "Already up (see $STATE). Run down.sh first."; exit 1; }
+# RIG_SG_ID is checked before anything is created: it goes into AWS shorthand and must exist in $VPC_ID.
+if [ -n "${RIG_SG_ID:-}" ]; then
+  [[ "$RIG_SG_ID" =~ ^sg-[0-9a-f]{8,17}$ ]] || { echo "RIG_SG_ID must look like sg-0123456789abcdef0, got '$RIG_SG_ID'"; exit 1; }
+  aws ec2 describe-security-groups --group-ids "$RIG_SG_ID" --filters Name=vpc-id,Values="$VPC_ID" --query 'SecurityGroups[0].GroupId' --output text >/dev/null \
+    || { echo "RIG_SG_ID $RIG_SG_ID not found in $VPC_ID"; exit 1; }
+fi
 EXPIRES=$(date -u -d "+${TTL_MIN} min" +%FT%TZ)
 ACCOUNT=$(aws sts get-caller-identity --query Account --output text)
 
@@ -60,12 +66,9 @@ done
 rm -f "$D/.launch-err"
 if [ -z "$IID" ]; then aws ec2 delete-security-group --group-id "$SG"; rm -f "$STATE"; echo "Launch failed; nothing left behind."; exit 1; fi
 echo "IID=$IID" >> "$STATE"
-NPORTS=$CLEF_REPLICAS; [ -n "$CLEF_GPUS" ] && NPORTS=8   # one port per GPU (up to 8)
-if [ -n "${RIG_SG_ID:-}" ]; then   # the rig reaches the replicas directly; nothing else is opened
-  aws ec2 authorize-security-group-ingress --group-id "$SG" --ip-permissions \
-    "IpProtocol=tcp,FromPort=8000,ToPort=$((8000+NPORTS-1)),UserIdGroupPairs=[{GroupId=$RIG_SG_ID,Description=voice-jev-load-rig}]" >/dev/null
-  echo "Ingress: tcp 8000-$((8000+NPORTS-1)) from $RIG_SG_ID only (servers bind 0.0.0.0)."
-fi
+# From here on the box is running: any failure tears everything down (down.sh), so it never runs with fewer
+# than its three off-switches. The idle alarm and the reaper are armed before any other step that can fail.
+trap 'rc=$?; if [ $rc -ne 0 ]; then echo "up.sh failed after launching $IID: tearing down with down.sh"; bash "$D/down.sh" || echo "down.sh failed: run it by hand"; fi' EXIT
 
 ALARM="voice-jev-gpu-idle-$IID"
 aws cloudwatch put-metric-alarm --alarm-name "$ALARM" --namespace AWS/EC2 --metric-name CPUUtilization \
@@ -79,6 +82,14 @@ AT=$(date -u -d "+${REAPER_HOURS} hour" "+%M %H %d %m ? %Y")
 aws events put-rule --name "$RULE" --schedule-expression "cron($AT)" --description "voice-jev backstop: terminate $IID" >/dev/null
 aws events put-targets --rule "$RULE" --targets "Id=terminate,Arn=arn:aws:events:${AWS_REGION}:${ACCOUNT}:target/terminate-instance,RoleArn=$REAPER_ARN,Input='\"$IID\"'" >/dev/null
 echo "RULE=$RULE" >> "$STATE"
+
+NPORTS=$CLEF_REPLICAS   # CLEF_GPUS: one port per GPU (N, or up to 8 for auto)
+if [ -n "$CLEF_GPUS" ]; then [[ "$CLEF_GPUS" =~ ^[0-9]+$ ]] && NPORTS=$CLEF_GPUS || NPORTS=8; fi
+if [ -n "${RIG_SG_ID:-}" ]; then   # the rig reaches the replicas directly; nothing else is opened
+  aws ec2 authorize-security-group-ingress --group-id "$SG" --ip-permissions \
+    "IpProtocol=tcp,FromPort=8000,ToPort=$((8000+NPORTS-1)),UserIdGroupPairs=[{GroupId=$RIG_SG_ID,Description=voice-jev-load-rig}]" >/dev/null
+  echo "Ingress: tcp 8000-$((8000+NPORTS-1)) from $RIG_SG_ID only (servers bind 0.0.0.0)."
+fi
 AT=$(date -u -d "+${REAPER_HOURS} hour" +%FT%TZ)
 echo "EXPIRES=$EXPIRES" >> "$STATE"
 echo "Launched $IID ($INSTANCE_TYPE, $MODEL). Hard TTL: $EXPIRES. Backstop reaper: $AT UTC. Idle alarm: 45 min < 2% CPU."
