@@ -23,3 +23,15 @@ Qwen-Audio-3.1-Jev-Tiny,reversed,yes-book-it,confirm,yes,True,0.9978,2118
 "Jev-Tiny, local CPU",reversed,angry-wants-human,confirm,no,True,0.6525,6991
 "Jev-Tiny, local CPU",reversed,different-day,confirm,no,False,0.2093,4054
 "Jev-Tiny, local CPU",reversed,yes-book-it,confirm,yes,True,0.9974,5018
+"Qwen-Audio-3.1-Jev, self-hosted",original,screener,who,screener,True,0.983,464
+"Qwen-Audio-3.1-Jev, self-hosted",original,voicemail-after-ringtone,who,machine,True,0.9914,464
+"Qwen-Audio-3.1-Jev, self-hosted",original,voicemail,who,machine,True,0.994,467
+"Qwen-Audio-3.1-Jev, self-hosted",original,angry-wants-human,confirm,no,True,0.9586,1319
+"Qwen-Audio-3.1-Jev, self-hosted",original,different-day,confirm,change,True,0.9961,1220
+"Qwen-Audio-3.1-Jev, self-hosted",original,yes-book-it,confirm,yes,True,0.9995,1219
+"Qwen-Audio-3.1-Jev, self-hosted",reversed,screener,who,screener,True,0.9306,548
+"Qwen-Audio-3.1-Jev, self-hosted",reversed,voicemail-after-ringtone,who,machine,True,0.8678,466
+"Qwen-Audio-3.1-Jev, self-hosted",reversed,voicemail,who,machine,True,0.9571,462
+"Qwen-Audio-3.1-Jev, self-hosted",reversed,angry-wants-human,confirm,no,True,0.9891,462
+"Qwen-Audio-3.1-Jev, self-hosted",reversed,different-day,confirm,change,True,0.9798,415
+"Qwen-Audio-3.1-Jev, self-hosted",reversed,yes-book-it,confirm,yes,True,0.9647,411

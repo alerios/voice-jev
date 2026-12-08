@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2510 1088" width="2510" height="1088" role="img" aria-label="Per-clip results for audio decision models" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif">
-<rect width="2510" height="1088" fill="#ffffff"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2760 1088" width="2760" height="1088" role="img" aria-label="Per-clip results for audio decision models" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif">
+<rect width="2760" height="1088" fill="#ffffff"/>
 <text x="40" y="74" font-size="40" font-weight="700" fill="#191919" letter-spacing="-0.5">Audio decision models: every clip, every answer</text>
 <text x="40" y="112" font-size="19" fill="#5c5c5c">Answer, probability on the right answer, and end-to-end time per clip. Inbound clips also ask “wants a human?” and “how frustrated?”.</text>
 <circle cx="478" cy="179" r="8" fill="#f47230"/>
@@ -20,15 +20,18 @@
 <circle cx="1728" cy="179" r="8" fill="#00b894"/>
 <text x="1744" y="186" font-size="19" font-weight="700" fill="#191919">AudioJev 3B</text>
 <text x="1720" y="212" font-size="15" fill="#5c5c5c" style="font-variant-numeric: tabular-nums">10/12 right · 81% · 0.59 s</text>
-<circle cx="1978" cy="179" r="8" fill="#c2255c"/>
-<text x="1994" y="186" font-size="19" font-weight="700" fill="#191919">Jev-Tiny (local CPU)</text>
-<text x="1970" y="212" font-size="15" fill="#5c5c5c" style="font-variant-numeric: tabular-nums">6/12 right · 52% · 13.23 s</text>
-<circle cx="2228" cy="179" r="8" fill="#8e5bd9"/>
-<text x="2244" y="186" font-size="19" font-weight="700" fill="#191919">Jev-Tiny (Space)</text>
-<text x="2220" y="212" font-size="15" fill="#5c5c5c" style="font-variant-numeric: tabular-nums">6/12 right · 52% · 4.12 s</text>
+<circle cx="1978" cy="179" r="8" fill="#00b894"/>
+<text x="1994" y="186" font-size="19" font-weight="700" fill="#191919">Qwen Jev on AWS</text>
+<text x="1970" y="212" font-size="15" fill="#5c5c5c" style="font-variant-numeric: tabular-nums">10/12 right · 81% · 0.84 s</text>
+<circle cx="2228" cy="179" r="8" fill="#c2255c"/>
+<text x="2244" y="186" font-size="19" font-weight="700" fill="#191919">Jev-Tiny (local CPU)</text>
+<text x="2220" y="212" font-size="15" fill="#5c5c5c" style="font-variant-numeric: tabular-nums">6/12 right · 52% · 13.23 s</text>
+<circle cx="2478" cy="179" r="8" fill="#8e5bd9"/>
+<text x="2494" y="186" font-size="19" font-weight="700" fill="#191919">Jev-Tiny (Space)</text>
+<text x="2470" y="212" font-size="15" fill="#5c5c5c" style="font-variant-numeric: tabular-nums">6/12 right · 52% · 4.12 s</text>
 <text x="40" y="186" font-size="15" font-weight="600" fill="#5c5c5c" letter-spacing="1">CLIP</text>
 <text x="40" y="212" font-size="15" fill="#8a8a8a">expected answer</text>
-<line x1="40" x2="2470" y1="236" y2="236" stroke="#8a8a8a" stroke-width="1.5"/>
+<line x1="40" x2="2720" y1="236" y2="236" stroke="#8a8a8a" stroke-width="1.5"/>
 <text x="40" y="268" font-size="15" font-weight="700" fill="#2b6cb0" letter-spacing="1.2">OUTBOUND: WHO PICKED UP?</text>
 <text x="40" y="312" font-size="18" font-weight="600" fill="#191919">Call-screening assistant</text>
 <text x="40" y="336" font-size="15" fill="#8a8a8a">screener</text>
@@ -50,15 +53,18 @@
 <circle cx="1728" cy="306" r="8" fill="#0aac23"/><path d="M1724 306 l3 3 l5 -6" fill="none" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="1744" y="312" font-size="18" font-weight="600" fill="#191919" style="font-variant-numeric: tabular-nums">screener 93%</text>
 <text x="1744" y="338" font-size="15" fill="#8a8a8a" style="font-variant-numeric: tabular-nums">1.63 s</text>
-<rect x="1960" y="288" width="238" height="66" rx="8" fill="#dc3c3d" fill-opacity="0.12"/>
-<circle cx="1978" cy="306" r="8" fill="#dc3c3d"/><path d="M1974.5 302.5 l7 7 M1981.5 302.5 l-7 7" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round"/>
-<text x="1994" y="312" font-size="18" font-weight="600" fill="#191919" style="font-variant-numeric: tabular-nums">machine (right: 28%)</text>
-<text x="1994" y="338" font-size="15" fill="#8a8a8a" style="font-variant-numeric: tabular-nums">10.80 s</text>
+<circle cx="1978" cy="306" r="8" fill="#0aac23"/><path d="M1974 306 l3 3 l5 -6" fill="none" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="1994" y="312" font-size="18" font-weight="600" fill="#191919" style="font-variant-numeric: tabular-nums">screener 98%</text>
+<text x="1994" y="338" font-size="15" fill="#8a8a8a" style="font-variant-numeric: tabular-nums">0.46 s</text>
 <rect x="2210" y="288" width="238" height="66" rx="8" fill="#dc3c3d" fill-opacity="0.12"/>
 <circle cx="2228" cy="306" r="8" fill="#dc3c3d"/><path d="M2224.5 302.5 l7 7 M2231.5 302.5 l-7 7" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round"/>
 <text x="2244" y="312" font-size="18" font-weight="600" fill="#191919" style="font-variant-numeric: tabular-nums">machine (right: 28%)</text>
-<text x="2244" y="338" font-size="15" fill="#8a8a8a" style="font-variant-numeric: tabular-nums">4.17 s</text>
-<line x1="40" x2="2470" y1="360" y2="360" stroke="#e9e9ec" stroke-width="1"/>
+<text x="2244" y="338" font-size="15" fill="#8a8a8a" style="font-variant-numeric: tabular-nums">10.80 s</text>
+<rect x="2460" y="288" width="238" height="66" rx="8" fill="#dc3c3d" fill-opacity="0.12"/>
+<circle cx="2478" cy="306" r="8" fill="#dc3c3d"/><path d="M2474.5 302.5 l7 7 M2481.5 302.5 l-7 7" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round"/>
+<text x="2494" y="312" font-size="18" font-weight="600" fill="#191919" style="font-variant-numeric: tabular-nums">machine (right: 28%)</text>
+<text x="2494" y="338" font-size="15" fill="#8a8a8a" style="font-variant-numeric: tabular-nums">4.17 s</text>
+<line x1="40" x2="2720" y1="360" y2="360" stroke="#e9e9ec" stroke-width="1"/>
 <text x="40" y="390" font-size="18" font-weight="600" fill="#191919">Voicemail after a ringtone</text>
 <text x="40" y="414" font-size="15" fill="#8a8a8a">machine</text>
 <circle cx="478" cy="384" r="8" fill="#0aac23"/><path d="M474 384 l3 3 l5 -6" fill="none" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
@@ -81,11 +87,14 @@
 <text x="1744" y="416" font-size="15" fill="#8a8a8a" style="font-variant-numeric: tabular-nums">1.04 s</text>
 <circle cx="1978" cy="384" r="8" fill="#0aac23"/><path d="M1974 384 l3 3 l5 -6" fill="none" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="1994" y="390" font-size="18" font-weight="600" fill="#191919" style="font-variant-numeric: tabular-nums">machine 99%</text>
-<text x="1994" y="416" font-size="15" fill="#8a8a8a" style="font-variant-numeric: tabular-nums">12.52 s</text>
+<text x="1994" y="416" font-size="15" fill="#8a8a8a" style="font-variant-numeric: tabular-nums">0.46 s</text>
 <circle cx="2228" cy="384" r="8" fill="#0aac23"/><path d="M2224 384 l3 3 l5 -6" fill="none" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="2244" y="390" font-size="18" font-weight="600" fill="#191919" style="font-variant-numeric: tabular-nums">machine 99%</text>
-<text x="2244" y="416" font-size="15" fill="#8a8a8a" style="font-variant-numeric: tabular-nums">4.09 s</text>
-<line x1="40" x2="2470" y1="438" y2="438" stroke="#e9e9ec" stroke-width="1"/>
+<text x="2244" y="416" font-size="15" fill="#8a8a8a" style="font-variant-numeric: tabular-nums">12.52 s</text>
+<circle cx="2478" cy="384" r="8" fill="#0aac23"/><path d="M2474 384 l3 3 l5 -6" fill="none" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="2494" y="390" font-size="18" font-weight="600" fill="#191919" style="font-variant-numeric: tabular-nums">machine 99%</text>
+<text x="2494" y="416" font-size="15" fill="#8a8a8a" style="font-variant-numeric: tabular-nums">4.09 s</text>
+<line x1="40" x2="2720" y1="438" y2="438" stroke="#e9e9ec" stroke-width="1"/>
 <text x="40" y="468" font-size="18" font-weight="600" fill="#191919">“Forwarded to voicemail”</text>
 <text x="40" y="492" font-size="15" fill="#8a8a8a">machine</text>
 <circle cx="478" cy="462" r="8" fill="#0aac23"/><path d="M474 462 l3 3 l5 -6" fill="none" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
@@ -107,12 +116,15 @@
 <text x="1744" y="468" font-size="18" font-weight="600" fill="#191919" style="font-variant-numeric: tabular-nums">machine 97%</text>
 <text x="1744" y="494" font-size="15" fill="#8a8a8a" style="font-variant-numeric: tabular-nums">0.65 s</text>
 <circle cx="1978" cy="462" r="8" fill="#0aac23"/><path d="M1974 462 l3 3 l5 -6" fill="none" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="1994" y="468" font-size="18" font-weight="600" fill="#191919" style="font-variant-numeric: tabular-nums">machine 96%</text>
-<text x="1994" y="494" font-size="15" fill="#8a8a8a" style="font-variant-numeric: tabular-nums">9.40 s</text>
+<text x="1994" y="468" font-size="18" font-weight="600" fill="#191919" style="font-variant-numeric: tabular-nums">machine 99%</text>
+<text x="1994" y="494" font-size="15" fill="#8a8a8a" style="font-variant-numeric: tabular-nums">0.47 s</text>
 <circle cx="2228" cy="462" r="8" fill="#0aac23"/><path d="M2224 462 l3 3 l5 -6" fill="none" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="2244" y="468" font-size="18" font-weight="600" fill="#191919" style="font-variant-numeric: tabular-nums">machine 96%</text>
-<text x="2244" y="494" font-size="15" fill="#8a8a8a" style="font-variant-numeric: tabular-nums">2.56 s</text>
-<line x1="40" x2="2470" y1="516" y2="516" stroke="#e9e9ec" stroke-width="1"/>
+<text x="2244" y="494" font-size="15" fill="#8a8a8a" style="font-variant-numeric: tabular-nums">9.40 s</text>
+<circle cx="2478" cy="462" r="8" fill="#0aac23"/><path d="M2474 462 l3 3 l5 -6" fill="none" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="2494" y="468" font-size="18" font-weight="600" fill="#191919" style="font-variant-numeric: tabular-nums">machine 96%</text>
+<text x="2494" y="494" font-size="15" fill="#8a8a8a" style="font-variant-numeric: tabular-nums">2.56 s</text>
+<line x1="40" x2="2720" y1="516" y2="516" stroke="#e9e9ec" stroke-width="1"/>
 <text x="40" y="548" font-size="15" font-weight="700" fill="#2b6cb0" letter-spacing="1.2">INBOUND: WHAT DOES THE CALLER WANT?</text>
 <text x="40" y="592" font-size="18" font-weight="600" fill="#191919">“Yes, Friday at two works… book it.”</text>
 <text x="40" y="616" font-size="15" fill="#8a8a8a">yes · no human · calm</text>
@@ -160,19 +172,26 @@
 <text x="1744" y="662" font-size="15" fill="#8a8a8a" style="font-variant-numeric: tabular-nums">0.37 s</text>
 <circle cx="1978" cy="586" r="8" fill="#0aac23"/><path d="M1974 586 l3 3 l5 -6" fill="none" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="1994" y="592" font-size="18" font-weight="600" fill="#191919" style="font-variant-numeric: tabular-nums">yes 100%</text>
-<circle cx="1978" cy="613" r="8" fill="#dc3c3d"/><path d="M1974.5 609.5 l7 7 M1981.5 609.5 l-7 7" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round"/>
-<text x="1994" y="618" font-size="15" fill="#5c5c5c">wants a human: <tspan font-weight="600" fill="#191919">yes</tspan></text>
+<circle cx="1978" cy="613" r="8" fill="#0aac23"/><path d="M1974 613 l3 3 l5 -6" fill="none" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="1994" y="618" font-size="15" fill="#5c5c5c">wants a human: <tspan font-weight="600" fill="#191919">no</tspan></text>
 <circle cx="1978" cy="635" r="8" fill="#dc3c3d"/><path d="M1974.5 631.5 l7 7 M1981.5 631.5 l-7 7" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round"/>
 <text x="1994" y="640" font-size="15" fill="#5c5c5c">mood: <tspan font-weight="600" fill="#191919">angry</tspan></text>
-<text x="1994" y="662" font-size="15" fill="#8a8a8a" style="font-variant-numeric: tabular-nums">13.95 s</text>
+<text x="1994" y="662" font-size="15" fill="#8a8a8a" style="font-variant-numeric: tabular-nums">1.22 s</text>
 <circle cx="2228" cy="586" r="8" fill="#0aac23"/><path d="M2224 586 l3 3 l5 -6" fill="none" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="2244" y="592" font-size="18" font-weight="600" fill="#191919" style="font-variant-numeric: tabular-nums">yes 100%</text>
 <circle cx="2228" cy="613" r="8" fill="#dc3c3d"/><path d="M2224.5 609.5 l7 7 M2231.5 609.5 l-7 7" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round"/>
 <text x="2244" y="618" font-size="15" fill="#5c5c5c">wants a human: <tspan font-weight="600" fill="#191919">yes</tspan></text>
 <circle cx="2228" cy="635" r="8" fill="#dc3c3d"/><path d="M2224.5 631.5 l7 7 M2231.5 631.5 l-7 7" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round"/>
 <text x="2244" y="640" font-size="15" fill="#5c5c5c">mood: <tspan font-weight="600" fill="#191919">angry</tspan></text>
-<text x="2244" y="662" font-size="15" fill="#8a8a8a" style="font-variant-numeric: tabular-nums">4.14 s</text>
-<line x1="40" x2="2470" y1="690" y2="690" stroke="#e9e9ec" stroke-width="1"/>
+<text x="2244" y="662" font-size="15" fill="#8a8a8a" style="font-variant-numeric: tabular-nums">13.95 s</text>
+<circle cx="2478" cy="586" r="8" fill="#0aac23"/><path d="M2474 586 l3 3 l5 -6" fill="none" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="2494" y="592" font-size="18" font-weight="600" fill="#191919" style="font-variant-numeric: tabular-nums">yes 100%</text>
+<circle cx="2478" cy="613" r="8" fill="#dc3c3d"/><path d="M2474.5 609.5 l7 7 M2481.5 609.5 l-7 7" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round"/>
+<text x="2494" y="618" font-size="15" fill="#5c5c5c">wants a human: <tspan font-weight="600" fill="#191919">yes</tspan></text>
+<circle cx="2478" cy="635" r="8" fill="#dc3c3d"/><path d="M2474.5 631.5 l7 7 M2481.5 631.5 l-7 7" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round"/>
+<text x="2494" y="640" font-size="15" fill="#5c5c5c">mood: <tspan font-weight="600" fill="#191919">angry</tspan></text>
+<text x="2494" y="662" font-size="15" fill="#8a8a8a" style="font-variant-numeric: tabular-nums">4.14 s</text>
+<line x1="40" x2="2720" y1="690" y2="690" stroke="#e9e9ec" stroke-width="1"/>
 <text x="40" y="720" font-size="18" font-weight="600" fill="#191919">“Friday is no good… Monday instead?”</text>
 <text x="40" y="744" font-size="15" fill="#8a8a8a">change · no human · calm</text>
 <circle cx="478" cy="714" r="8" fill="#0aac23"/><path d="M474 714 l3 3 l5 -6" fill="none" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
@@ -218,14 +237,13 @@
 <circle cx="1728" cy="763" r="8" fill="#0aac23"/><path d="M1724 763 l3 3 l5 -6" fill="none" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="1744" y="768" font-size="15" fill="#5c5c5c">mood: <tspan font-weight="600" fill="#191919">mild</tspan></text>
 <text x="1744" y="790" font-size="15" fill="#8a8a8a" style="font-variant-numeric: tabular-nums">0.35 s</text>
-<rect x="1960" y="696" width="238" height="116" rx="8" fill="#dc3c3d" fill-opacity="0.12"/>
-<circle cx="1978" cy="714" r="8" fill="#dc3c3d"/><path d="M1974.5 710.5 l7 7 M1981.5 710.5 l-7 7" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round"/>
-<text x="1994" y="720" font-size="18" font-weight="600" fill="#191919" style="font-variant-numeric: tabular-nums">no (right: 5%)</text>
-<circle cx="1978" cy="741" r="8" fill="#dc3c3d"/><path d="M1974.5 737.5 l7 7 M1981.5 737.5 l-7 7" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round"/>
-<text x="1994" y="746" font-size="15" fill="#5c5c5c">wants a human: <tspan font-weight="600" fill="#191919">yes</tspan></text>
+<circle cx="1978" cy="714" r="8" fill="#0aac23"/><path d="M1974 714 l3 3 l5 -6" fill="none" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="1994" y="720" font-size="18" font-weight="600" fill="#191919" style="font-variant-numeric: tabular-nums">change 100%</text>
+<circle cx="1978" cy="741" r="8" fill="#0aac23"/><path d="M1974 741 l3 3 l5 -6" fill="none" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="1994" y="746" font-size="15" fill="#5c5c5c">wants a human: <tspan font-weight="600" fill="#191919">no</tspan></text>
 <circle cx="1978" cy="763" r="8" fill="#dc3c3d"/><path d="M1974.5 759.5 l7 7 M1981.5 759.5 l-7 7" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round"/>
 <text x="1994" y="768" font-size="15" fill="#5c5c5c">mood: <tspan font-weight="600" fill="#191919">angry</tspan></text>
-<text x="1994" y="790" font-size="15" fill="#8a8a8a" style="font-variant-numeric: tabular-nums">17.10 s</text>
+<text x="1994" y="790" font-size="15" fill="#8a8a8a" style="font-variant-numeric: tabular-nums">1.22 s</text>
 <rect x="2210" y="696" width="238" height="116" rx="8" fill="#dc3c3d" fill-opacity="0.12"/>
 <circle cx="2228" cy="714" r="8" fill="#dc3c3d"/><path d="M2224.5 710.5 l7 7 M2231.5 710.5 l-7 7" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round"/>
 <text x="2244" y="720" font-size="18" font-weight="600" fill="#191919" style="font-variant-numeric: tabular-nums">no (right: 5%)</text>
@@ -233,8 +251,16 @@
 <text x="2244" y="746" font-size="15" fill="#5c5c5c">wants a human: <tspan font-weight="600" fill="#191919">yes</tspan></text>
 <circle cx="2228" cy="763" r="8" fill="#dc3c3d"/><path d="M2224.5 759.5 l7 7 M2231.5 759.5 l-7 7" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round"/>
 <text x="2244" y="768" font-size="15" fill="#5c5c5c">mood: <tspan font-weight="600" fill="#191919">angry</tspan></text>
-<text x="2244" y="790" font-size="15" fill="#8a8a8a" style="font-variant-numeric: tabular-nums">4.01 s</text>
-<line x1="40" x2="2470" y1="818" y2="818" stroke="#e9e9ec" stroke-width="1"/>
+<text x="2244" y="790" font-size="15" fill="#8a8a8a" style="font-variant-numeric: tabular-nums">17.10 s</text>
+<rect x="2460" y="696" width="238" height="116" rx="8" fill="#dc3c3d" fill-opacity="0.12"/>
+<circle cx="2478" cy="714" r="8" fill="#dc3c3d"/><path d="M2474.5 710.5 l7 7 M2481.5 710.5 l-7 7" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round"/>
+<text x="2494" y="720" font-size="18" font-weight="600" fill="#191919" style="font-variant-numeric: tabular-nums">no (right: 5%)</text>
+<circle cx="2478" cy="741" r="8" fill="#dc3c3d"/><path d="M2474.5 737.5 l7 7 M2481.5 737.5 l-7 7" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round"/>
+<text x="2494" y="746" font-size="15" fill="#5c5c5c">wants a human: <tspan font-weight="600" fill="#191919">yes</tspan></text>
+<circle cx="2478" cy="763" r="8" fill="#dc3c3d"/><path d="M2474.5 759.5 l7 7 M2481.5 759.5 l-7 7" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round"/>
+<text x="2494" y="768" font-size="15" fill="#5c5c5c">mood: <tspan font-weight="600" fill="#191919">angry</tspan></text>
+<text x="2494" y="790" font-size="15" fill="#8a8a8a" style="font-variant-numeric: tabular-nums">4.01 s</text>
+<line x1="40" x2="2720" y1="818" y2="818" stroke="#e9e9ec" stroke-width="1"/>
 <text x="40" y="848" font-size="18" font-weight="600" fill="#191919">“No! … put me through to a real person!”</text>
 <text x="40" y="872" font-size="15" fill="#8a8a8a">no · human · angry</text>
 <circle cx="478" cy="842" r="8" fill="#0aac23"/><path d="M474 842 l3 3 l5 -6" fill="none" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
@@ -280,22 +306,30 @@
 <text x="1744" y="896" font-size="15" fill="#5c5c5c">mood: <tspan font-weight="600" fill="#191919">angry</tspan></text>
 <text x="1744" y="918" font-size="15" fill="#8a8a8a" style="font-variant-numeric: tabular-nums">0.54 s</text>
 <circle cx="1978" cy="842" r="8" fill="#0aac23"/><path d="M1974 842 l3 3 l5 -6" fill="none" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="1994" y="848" font-size="18" font-weight="600" fill="#191919" style="font-variant-numeric: tabular-nums">no 93%</text>
+<text x="1994" y="848" font-size="18" font-weight="600" fill="#191919" style="font-variant-numeric: tabular-nums">no 96%</text>
 <circle cx="1978" cy="869" r="8" fill="#0aac23"/><path d="M1974 869 l3 3 l5 -6" fill="none" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="1994" y="874" font-size="15" fill="#5c5c5c">wants a human: <tspan font-weight="600" fill="#191919">yes</tspan></text>
 <circle cx="1978" cy="891" r="8" fill="#0aac23"/><path d="M1974 891 l3 3 l5 -6" fill="none" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="1994" y="896" font-size="15" fill="#5c5c5c">mood: <tspan font-weight="600" fill="#191919">angry</tspan></text>
-<text x="1994" y="918" font-size="15" fill="#8a8a8a" style="font-variant-numeric: tabular-nums">24.39 s</text>
+<text x="1994" y="918" font-size="15" fill="#8a8a8a" style="font-variant-numeric: tabular-nums">1.32 s</text>
 <circle cx="2228" cy="842" r="8" fill="#0aac23"/><path d="M2224 842 l3 3 l5 -6" fill="none" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="2244" y="848" font-size="18" font-weight="600" fill="#191919" style="font-variant-numeric: tabular-nums">no 92%</text>
+<text x="2244" y="848" font-size="18" font-weight="600" fill="#191919" style="font-variant-numeric: tabular-nums">no 93%</text>
 <circle cx="2228" cy="869" r="8" fill="#0aac23"/><path d="M2224 869 l3 3 l5 -6" fill="none" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="2244" y="874" font-size="15" fill="#5c5c5c">wants a human: <tspan font-weight="600" fill="#191919">yes</tspan></text>
 <circle cx="2228" cy="891" r="8" fill="#0aac23"/><path d="M2224 891 l3 3 l5 -6" fill="none" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="2244" y="896" font-size="15" fill="#5c5c5c">mood: <tspan font-weight="600" fill="#191919">angry</tspan></text>
-<text x="2244" y="918" font-size="15" fill="#8a8a8a" style="font-variant-numeric: tabular-nums">5.53 s</text>
-<line x1="40" x2="2470" y1="946" y2="946" stroke="#e9e9ec" stroke-width="1"/>
+<text x="2244" y="918" font-size="15" fill="#8a8a8a" style="font-variant-numeric: tabular-nums">24.39 s</text>
+<circle cx="2478" cy="842" r="8" fill="#0aac23"/><path d="M2474 842 l3 3 l5 -6" fill="none" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="2494" y="848" font-size="18" font-weight="600" fill="#191919" style="font-variant-numeric: tabular-nums">no 92%</text>
+<circle cx="2478" cy="869" r="8" fill="#0aac23"/><path d="M2474 869 l3 3 l5 -6" fill="none" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="2494" y="874" font-size="15" fill="#5c5c5c">wants a human: <tspan font-weight="600" fill="#191919">yes</tspan></text>
+<circle cx="2478" cy="891" r="8" fill="#0aac23"/><path d="M2474 891 l3 3 l5 -6" fill="none" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="2494" y="896" font-size="15" fill="#5c5c5c">mood: <tspan font-weight="600" fill="#191919">angry</tspan></text>
+<text x="2494" y="918" font-size="15" fill="#8a8a8a" style="font-variant-numeric: tabular-nums">5.53 s</text>
+<line x1="40" x2="2720" y1="946" y2="946" stroke="#e9e9ec" stroke-width="1"/>
 <text x="40" y="990" font-size="15" fill="#8a8a8a">Probability on the right answer: for the angry caller both “no” and “other” count. Mood: calm or mild vs high or angry.</text>
 <text x="40" y="1012" font-size="15" fill="#8a8a8a">Times include the network from the test laptop (DuplexJev: free trial API in mainland China; Decibel and AudioJev:</text>
-<text x="40" y="1034" font-size="15" fill="#8a8a8a">one AWS g7e.4xlarge through an SSM tunnel, as was Clef-omni self-hosted; Jev and Jev-Tiny: a Hugging Face Space, times include queueing; local CPU: this laptop).</text>
-<text x="40" y="1056" font-size="15" fill="#8a8a8a">Six clips is a smoke test, not a benchmark.  github.com/alerios/voice-jev</text>
+<text x="40" y="1034" font-size="15" fill="#8a8a8a">one AWS g7e.4xlarge through an SSM tunnel, as was Clef-omni self-hosted; Jev-Tiny: a Hugging Face Space, times include queueing; local CPU: this laptop).</text>
+<text x="40" y="1056" font-size="15" fill="#8a8a8a">Qwen Jev on AWS: self-hosted on one AWS g7e.4xlarge, run and timed on the box itself (no network, calls queued one at a time).</text>
+<text x="40" y="1078" font-size="15" fill="#8a8a8a">Six clips is a smoke test, not a benchmark.  github.com/alerios/voice-jev</text>
 </svg>

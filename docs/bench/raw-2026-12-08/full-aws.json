@@ -1,0 +1,194 @@
+[
+ {
+  "clip": "screener",
+  "meta": {
+   "vendor_ms": 464,
+   "total_ms": 479,
+   "quota_waits": 0
+  },
+  "answers": {
+   "who": {
+    "type": "choice",
+    "choice": "screener",
+    "confidence": 0.9830492978670519,
+    "probabilities": {
+     "person": 0.007958599563592779,
+     "machine": 0.007927571619927505,
+     "screener": 0.9830492978670519,
+     "other": 0.0010645309494278733
+    }
+   }
+  }
+ },
+ {
+  "clip": "voicemail-after-ringtone",
+  "meta": {
+   "vendor_ms": 464,
+   "total_ms": 475,
+   "quota_waits": 0
+  },
+  "answers": {
+   "who": {
+    "type": "choice",
+    "choice": "machine",
+    "confidence": 0.9913877064740997,
+    "probabilities": {
+     "person": 0.001776929669357358,
+     "machine": 0.9913877064740997,
+     "screener": 0.006576355354366691,
+     "other": 0.0002590085021762684
+    }
+   }
+  }
+ },
+ {
+  "clip": "voicemail",
+  "meta": {
+   "vendor_ms": 467,
+   "total_ms": 469,
+   "quota_waits": 0
+  },
+  "answers": {
+   "who": {
+    "type": "choice",
+    "choice": "machine",
+    "confidence": 0.994020847051308,
+    "probabilities": {
+     "person": 0.003999355133450034,
+     "machine": 0.994020847051308,
+     "screener": 0.0017201013738622666,
+     "other": 0.0002596964413797017
+    }
+   }
+  }
+ },
+ {
+  "clip": "angry-wants-human",
+  "meta": {
+   "vendor_ms": 1319,
+   "total_ms": 1323,
+   "quota_waits": 0
+  },
+  "answers": {
+   "confirm": {
+    "type": "choice",
+    "choice": "no",
+    "confidence": 0.9555554521218342,
+    "probabilities": {
+     "yes": 0.002591240022537103,
+     "no": 0.9555554521218342,
+     "change": 0.03882901423864808,
+     "other": 0.0030242936169806224
+    }
+   },
+   "wants_human": {
+    "type": "noul",
+    "noul": 0.9997040629386902,
+    "confidence": 0.9997040629386902
+   },
+   "frustration": {
+    "type": "score",
+    "score": 0.7714815996316036,
+    "confidence": 0.541217548965917,
+    "legend": {
+     "0": "calm",
+     "1": "mild",
+     "2": "high",
+     "3": "angry"
+    },
+    "probabilities": {
+     "0": 0.0016761131769956828,
+     "1": 0.22342052371711496,
+     "2": 0.2336858141399723,
+     "3": 0.541217548965917
+    }
+   }
+  }
+ },
+ {
+  "clip": "different-day",
+  "meta": {
+   "vendor_ms": 1220,
+   "total_ms": 1223,
+   "quota_waits": 0
+  },
+  "answers": {
+   "confirm": {
+    "type": "choice",
+    "choice": "change",
+    "confidence": 0.9961091332746287,
+    "probabilities": {
+     "yes": 0.0003078402201385303,
+     "no": 0.0004126293126823342,
+     "change": 0.9961091332746287,
+     "other": 0.003170397192550464
+    }
+   },
+   "wants_human": {
+    "type": "noul",
+    "noul": 0.308190256357193,
+    "confidence": 0.691809743642807
+   },
+   "frustration": {
+    "type": "score",
+    "score": 0.7849649545376529,
+    "confidence": 0.5768012263429982,
+    "legend": {
+     "0": "calm",
+     "1": "mild",
+     "2": "high",
+     "3": "angry"
+    },
+    "probabilities": {
+     "0": 0.0013817047828158825,
+     "1": 0.2191429531644075,
+     "2": 0.20267411570977836,
+     "3": 0.5768012263429982
+    }
+   }
+  }
+ },
+ {
+  "clip": "yes-book-it",
+  "meta": {
+   "vendor_ms": 1219,
+   "total_ms": 1222,
+   "quota_waits": 0
+  },
+  "answers": {
+   "confirm": {
+    "type": "choice",
+    "choice": "yes",
+    "confidence": 0.9995392902334965,
+    "probabilities": {
+     "yes": 0.9995392902334965,
+     "no": 0.0001672913843159459,
+     "change": 0.0002405717760065739,
+     "other": 5.284660618098838e-05
+    }
+   },
+   "wants_human": {
+    "type": "noul",
+    "noul": 0.0006878511630930007,
+    "confidence": 0.999312148836907
+   },
+   "frustration": {
+    "type": "score",
+    "score": 0.8505819996850014,
+    "confidence": 0.6741734875127353,
+    "legend": {
+     "0": "calm",
+     "1": "mild",
+     "2": "high",
+     "3": "angry"
+    },
+    "probabilities": {
+     "0": 0.00021412399637037738,
+     "1": 0.12199924046499062,
+     "2": 0.20361314802590363,
+     "3": 0.6741734875127353
+    }
+   }
+  }
+ }
+]

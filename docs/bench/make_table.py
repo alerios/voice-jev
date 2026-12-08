@@ -26,7 +26,7 @@ COLOR_OF = {v: GROUP_COLOR[g] for g, vs in GROUPS.items() for v in vs}
 SHORT = {"Gemini Decision 1": "Gemini Decision 1", "Cloudflare Clef-omni": "Clef-omni API",
          "DuplexJev-32B-Para": "DuplexJev 32B", "Decagon Decibel-30B-A3B": "Decibel 30B",
          "shlv/AudioJev-3B": "AudioJev 3B", "Clef-omni, self-hosted": "Clef-omni on AWS",
-         "Qwen-Audio-3.1-Jev": "Qwen Jev (Space)", "Qwen-Audio-3.1-Jev-Tiny": "Jev-Tiny (Space)",
+         "Qwen-Audio-3.1-Jev, self-hosted": "Qwen Jev on AWS", "Qwen-Audio-3.1-Jev-Tiny": "Jev-Tiny (Space)",
          "Jev-Tiny, local CPU": "Jev-Tiny (local CPU)"}
 SECTIONS = [
     ("Outbound: who picked up?", [
@@ -113,7 +113,8 @@ def render(theme: str) -> str:
             o.append(f'<line x1="{X_LABEL}" x2="{W - 40}" y1="{y}" y2="{y}" stroke="{c["grid"]}" stroke-width="1"/>')
     notes = ["Probability on the right answer: for the angry caller both “no” and “other” count. Mood: calm or mild vs high or angry.",
              "Times include the network from the test laptop (DuplexJev: free trial API in mainland China; Decibel and AudioJev:",
-             "one AWS g7e.4xlarge through an SSM tunnel, as was Clef-omni self-hosted; Jev and Jev-Tiny: a Hugging Face Space, times include queueing; local CPU: this laptop).",
+             "one AWS g7e.4xlarge through an SSM tunnel, as was Clef-omni self-hosted; Jev-Tiny: a Hugging Face Space, times include queueing; local CPU: this laptop).",
+             "Qwen Jev on AWS: self-hosted on one AWS g7e.4xlarge, run and timed on the box itself (no network, calls queued one at a time).",
              "Six clips is a smoke test, not a benchmark.  github.com/alerios/voice-jev"]
     for i, n in enumerate(notes):
         o.append(f'<text x="{X_LABEL}" y="{y + 44 + i * 22}" font-size="15" fill="{c["ink3"]}">{esc(n)}</text>')

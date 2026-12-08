@@ -18,8 +18,9 @@ summary = json.loads((HERE / "summary-2026-11-27.json").read_text())
 GROUPS = {
     "Hosted API": ["Gemini Decision 1", "Cloudflare Clef-omni"],
     "Free trial API": ["DuplexJev-32B-Para"],
-    "Self-hosted, AWS GPU": ["Decagon Decibel-30B-A3B", "shlv/AudioJev-3B", "Clef-omni, self-hosted"],
-    "Hugging Face Space": ["Qwen-Audio-3.1-Jev", "Qwen-Audio-3.1-Jev-Tiny"],
+    "Self-hosted, AWS GPU": ["Decagon Decibel-30B-A3B", "shlv/AudioJev-3B", "Clef-omni, self-hosted",
+                             "Qwen-Audio-3.1-Jev, self-hosted"],
+    "Hugging Face Space": ["Qwen-Audio-3.1-Jev-Tiny"],
     "Local CPU": ["Jev-Tiny, local CPU"],
 }
 GROUP_COLOR = {g: i for i, g in enumerate(GROUPS)}  # a group keeps its colour even when another group is empty
@@ -43,11 +44,11 @@ LABEL = {
     "DuplexJev-32B-Para": (18, 34, "start"),
     "Decagon Decibel-30B-A3B": (-18, -42, "end"),
     "shlv/AudioJev-3B": (18, -42, "start"),
-    "Qwen-Audio-3.1-Jev": (18, 34, "start"),
+    "Qwen-Audio-3.1-Jev, self-hosted": (-18, 34, "end"),
     "Qwen-Audio-3.1-Jev-Tiny": (-24, -78, "end"),   # off the scale (score below the axis): drawn as a triangle on the bottom edge
     "Jev-Tiny, local CPU": (-24, -170, "end"),      # off the scale on both axes: clamped to the bottom-right corner
 }
-W, H = 1200, 900
+W, H = 1200, 945
 L, R, T, B = 130, 60, 230, 160          # plot margins
 X0, X1 = math.log10(0.3), math.log10(5.0)  # seconds, log scale
 Y0, Y1 = 75.0, 100.0                       # accuracy score %
@@ -143,7 +144,8 @@ def render(theme: str) -> str:
     # Footnote
     notes = ["Bars: fastest to slowest clip; a triangle is clamped to the plot edge (real values in its label). Times include the network from the laptop:",
              "DuplexJev on its free trial API (mainland China); Decibel, AudioJev, Clef-omni self-hosted via an SSM tunnel to one AWS g7e.4xlarge; Jev-Tiny on a",
-             "Hugging Face Space (queueing included) and on this laptop's CPU. Six clips is a smoke test, not a benchmark.  github.com/alerios/voice-jev"]
+             "Hugging Face Space (queueing included) and on this laptop's CPU. Qwen Jev self-hosted:",
+             "run and timed on the AWS box itself (no network). Six clips is a smoke test, not a benchmark.  github.com/alerios/voice-jev"]
     for i, n in enumerate(notes):
         o.append(f'<text x="{L - 70}" y="{H - 44 + i * 22 - 22}" font-size="15" fill="{c["ink3"]}">{esc(n)}</text>')
     o.append("</svg>")

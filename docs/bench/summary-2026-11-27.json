@@ -62,5 +62,13 @@
   "median_s": 13.23,
   "min_s": 9.4,
   "max_s": 24.39
+ },
+ "Qwen-Audio-3.1-Jev, self-hosted": {
+  "questions": 12,
+  "correct": 10,
+  "score": 81.1,
+  "median_s": 0.84,
+  "min_s": 0.46,
+  "max_s": 1.32
  }
 }
