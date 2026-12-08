@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 900" width="1200" height="900" role="img" aria-labelledby="t d" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif">
 <title id="t">Audio decision models: accuracy vs speed</title>
-<desc id="d">Gemini Decision 1: score 94.0%, 12/12 correct, median 1.11 s; Cloudflare Clef-omni: score 95.0%, 12/12 correct, median 0.99 s; Decagon Decibel-30B-A3B: score 87.3%, 11/12 correct, median 3.48 s; DuplexJev-32B-Para: score 99.2%, 12/12 correct, median 2.36 s; shlv/AudioJev-3B: score 81.4%, 10/12 correct, median 0.59 s; Clef-omni, self-hosted: score 95.1%, 12/12 correct, median 1.13 s</desc>
+<desc id="d">Gemini Decision 1: score 94.0%, 12/12 correct, median 1.11 s; Cloudflare Clef-omni: score 95.0%, 12/12 correct, median 0.99 s; Decagon Decibel-30B-A3B: score 87.3%, 11/12 correct, median 3.48 s; DuplexJev-32B-Para: score 99.2%, 12/12 correct, median 2.36 s; shlv/AudioJev-3B: score 81.4%, 10/12 correct, median 0.59 s; Clef-omni, self-hosted: score 95.1%, 12/12 correct, median 1.13 s; Qwen-Audio-3.1-Jev-Tiny: score 51.8%, 6/12 correct, median 4.12 s; Jev-Tiny, local CPU: score 52.3%, 6/12 correct, median 13.23 s</desc>
 <rect width="1200" height="900" fill="#141619"/>
 <text x="60" y="78" font-size="44" font-weight="700" fill="#efefef" letter-spacing="-0.5">Audio decision models: accuracy vs speed</text>
 <text x="60" y="120" font-size="21" fill="#a9a9a9">12 closed questions on 6 phone clips: who answered an outbound call, and what an inbound caller wants.</text>
@@ -10,6 +10,10 @@
 <text x="254.0" y="171" font-size="19" fill="#efefef">Free trial API</text>
 <circle cx="445.79999999999995" cy="164" r="9" fill="#00a888"/>
 <text x="462.79999999999995" y="171" font-size="19" fill="#efefef">Self-hosted, AWS GPU</text>
+<circle cx="715.8" cy="164" r="9" fill="#9d70e0"/>
+<text x="732.8" y="171" font-size="19" fill="#efefef">Hugging Face Space</text>
+<circle cx="965.4" cy="164" r="9" fill="#d6336c"/>
+<text x="982.4" y="171" font-size="19" fill="#efefef">Local CPU</text>
 <rect x="130.0" y="230.0" width="577.7799458411204" height="204.0" rx="10" fill="#16283a"/>
 <text x="146.0" y="418.0" font-size="17" font-weight="600" fill="#7fb3ea" letter-spacing="1.2">FAST AND RIGHT</text>
 <line x1="130" x2="1140" y1="740.0" y2="740.0" stroke="#2a2d33" stroke-width="1"/>
@@ -73,7 +77,21 @@
 <line x1="551.2853550848022" x2="964.896538778144" y1="329.96000000000015" y2="329.96000000000015" stroke="#00a888" stroke-width="2" stroke-opacity="0.55" stroke-linecap="round"/>
 <circle cx="606.0955566996699" cy="329.96000000000015" r="13" fill="#00a888" stroke="#141619" stroke-width="3"/>
 <text x="622.0955566996699" y="313.96000000000015" font-size="16" font-weight="600" text-anchor="start" fill="#a9a9a9">self-hosted</text></g>
-<text x="60" y="834" font-size="15" fill="#7d7d7d">Bars show the fastest and slowest clip. Times include the network from the test laptop: DuplexJev ran on its free</text>
-<text x="60" y="856" font-size="15" fill="#7d7d7d">trial API in mainland China; Decibel, AudioJev and Clef-omni (self-hosted) through an SSM tunnel to one AWS g7e.4xlarge.</text>
-<text x="60" y="878" font-size="15" fill="#7d7d7d">Six clips is a smoke test, not a benchmark.  github.com/alerios/voice-jev</text>
+<g><title>Qwen-Audio-3.1-Jev-Tiny: 51.8% score, 6/12 correct, median 4.12 s (range 2.56–5.53 s)</title>
+<line x1="899.6778328687499" x2="1140.0" y1="740.0" y2="740.0" stroke="#9d70e0" stroke-width="2" stroke-opacity="0.55" stroke-linecap="round"/>
+<path d="M1056.5040691717572 730.0 L1084.5040691717572 730.0 L1070.5040691717572 754.0 Z" fill="#9d70e0" stroke="#141619" stroke-width="3" stroke-linejoin="round"/>
+<text x="1046.5040691717572" y="662.0" font-size="21" font-weight="700" text-anchor="end" fill="#efefef">Qwen-Audio-3.1-Jev-Tiny</text>
+<text x="1046.5040691717572" y="686.0" font-size="17" text-anchor="end" fill="#a9a9a9" style="font-variant-numeric: tabular-nums">52% · 6/12 correct · 4.12 s</text>
+<text x="1046.5040691717572" y="710.0" font-size="17" text-anchor="end" fill="#a9a9a9" style="font-variant-numeric: tabular-nums">below the axis</text>
+</g>
+<g><title>Jev-Tiny, local CPU: 52.3% score, 6/12 correct, median 13.23 s (range 9.4–24.39 s)</title>
+<line x1="1140.0" x2="1140.0" y1="740.0" y2="740.0" stroke="#d6336c" stroke-width="2" stroke-opacity="0.55" stroke-linecap="round"/>
+<path d="M1126.0 730.0 L1154.0 730.0 L1140.0 754.0 Z" fill="#d6336c" stroke="#141619" stroke-width="3" stroke-linejoin="round"/>
+<text x="1116.0" y="570.0" font-size="21" font-weight="700" text-anchor="end" fill="#efefef">Jev-Tiny, local CPU</text>
+<text x="1116.0" y="594.0" font-size="17" text-anchor="end" fill="#a9a9a9" style="font-variant-numeric: tabular-nums">52% · 6/12 correct · 13.23 s</text>
+<text x="1116.0" y="618.0" font-size="17" text-anchor="end" fill="#a9a9a9" style="font-variant-numeric: tabular-nums">below the axis and slower than 5 s</text>
+</g>
+<text x="60" y="834" font-size="15" fill="#7d7d7d">Bars: fastest to slowest clip; a triangle is clamped to the plot edge (real values in its label). Times include the network from the laptop:</text>
+<text x="60" y="856" font-size="15" fill="#7d7d7d">DuplexJev on its free trial API (mainland China); Decibel, AudioJev, Clef-omni self-hosted via an SSM tunnel to one AWS g7e.4xlarge; Jev-Tiny on a</text>
+<text x="60" y="878" font-size="15" fill="#7d7d7d">Hugging Face Space (queueing included) and on this laptop's CPU. Six clips is a smoke test, not a benchmark.  github.com/alerios/voice-jev</text>
 </svg>

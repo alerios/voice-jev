@@ -11,7 +11,7 @@ import csv
 from collections import defaultdict
 from pathlib import Path
 
-from make_chart import GROUPS, THEMES, esc, summary
+from make_chart import GROUP_COLOR, GROUPS, THEMES, esc, summary
 
 HERE = Path(__file__).resolve().parent
 GOOD, BAD = "#0aac23", "#dc3c3d"  # reserved status colours, always paired with an icon
@@ -22,7 +22,7 @@ for r in rows:
     cell[(r["vendor"], r["clip"])][r["question"]] = r
 
 VENDORS = sorted(summary, key=lambda v: -summary[v]["score"])
-COLOR_OF = {v: gi for gi, (_, vs) in enumerate(GROUPS.items()) for v in vs}
+COLOR_OF = {v: GROUP_COLOR[g] for g, vs in GROUPS.items() for v in vs}
 SHORT = {"Gemini Decision 1": "Gemini Decision 1", "Cloudflare Clef-omni": "Clef-omni API",
          "DuplexJev-32B-Para": "DuplexJev 32B", "Decagon Decibel-30B-A3B": "Decibel 30B",
          "shlv/AudioJev-3B": "AudioJev 3B", "Clef-omni, self-hosted": "Clef-omni on AWS",
@@ -38,7 +38,7 @@ SECTIONS = [
         ("different-day", "“Friday is no good… Monday instead?”", "change · no human · calm"),
         ("angry-wants-human", "“No! … put me through to a real person!”", "no · human · angry")]),
 ]
-X_LABEL, X_COLS, COL_W = 40, 470, 205
+X_LABEL, X_COLS, COL_W = 40, 470, 250
 W = X_COLS + len(VENDORS) * COL_W + 40
 ROW_AMD, ROW_IN, SEC_H = 78, 128, 46
 H = 236 + 2 * SEC_H + 3 * ROW_AMD + 3 * ROW_IN + 142
@@ -96,7 +96,7 @@ def render(theme: str) -> str:
                              f'fill="{BAD}" fill-opacity="0.12"/>')
                 o.append(icon(x + 8, y + 24, ok, c["bg"]))
                 pc = float(main["p_correct"]) * 100
-                txt = f'{main["answer"]} {pc:.0f}%' if ok else f'{main["answer"]} (right one {pc:.0f}%)'
+                txt = f'{main["answer"]} {pc:.0f}%' if ok else f'{main["answer"]} (right: {pc:.0f}%)'
                 o.append(f'<text x="{x + 24}" y="{y + 30}" font-size="18" font-weight="600" fill="{c["ink"]}" '
                          f'style="font-variant-numeric: tabular-nums">{esc(txt)}</text>')
                 ly = y + 56
