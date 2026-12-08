@@ -81,8 +81,7 @@ def main() -> None:
     for clip, kind in CLIPS:
         spec = yaml.safe_load(QUESTIONS[kind].read_text())
         qs = {k: Question(**v) for k, v in spec["questions"].items() if not a.choice_only or v["type"] == "choice"}
-        results.append({"clip": clip, "meta": {"vendor_ms": per_clip[clip]["ms"], "per_question_ms": per_clip[clip]["q"],
-                                               "first_request_includes_load": clip == CLIPS[0][0]},
+        results.append({"clip": clip, "meta": {"vendor_ms": per_clip[clip]["ms"], "per_question_ms": per_clip[clip]["q"]},
                         "answers": normalize_answers(per_clip[clip]["answers"], qs)})
         print(f"{clip:28s} {per_clip[clip]['ms']} ms {per_clip[clip]['q']}", flush=True)
     a.out.write_text(json.dumps(results, indent=1))

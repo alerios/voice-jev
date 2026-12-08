@@ -37,6 +37,7 @@ After=network-online.target
 WorkingDirectory=/opt/models/space
 Environment=HF_HOME=/opt/models/hf
 Environment=GRADIO_ANALYTICS_ENABLED=False
+Environment=GRADIO_SERVER_NAME=127.0.0.1
 Environment=PYTHONUNBUFFERED=1
 ExecStart=/opt/models/.venv/bin/python app.py
 Restart=on-failure

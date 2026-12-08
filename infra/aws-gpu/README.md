@@ -1,7 +1,7 @@
-# Self-hosted decision model on an AWS GPU (Decibel)
+# Self-hosted decision models on an AWS GPU
 
 A disposable GPU box for testing self-hosted decision models through the Decision Engine's `http_generic` provider:
-[Decagon Decibel-30B-A3B-v0](https://huggingface.co/decagon-ai/Decibel-30B-A3B-v0) (`MODEL=decibel`, the default) 
+[Decagon Decibel-30B-A3B-v0](https://huggingface.co/decagon-ai/Decibel-30B-A3B-v0) (`MODEL=decibel`, the default),
 [Cloudflare Clef-omni](https://huggingface.co/Cloudflare/clef-omni) (`MODEL=clef-omni ./up.sh`, profile `clef-omni-aws`) or
 [Qwen-Audio-3.1-Jev](https://huggingface.co/FunAudioLLM/Qwen-Audio-3.1-Jev) (`MODEL=qwen-audio-jev ./up.sh`, see below). It is built to be short-lived:
 **it deletes itself**, and `down.sh` removes everything it created.
