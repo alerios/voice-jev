@@ -9,7 +9,7 @@ They are built with the engine's own decode/resample/request code, so run this w
 
 Examples (URLs come from tunnel.sh, or the box's private IP from the load rig):
   clef_bench.py run  --urls http://localhost:9100 --mode closed --concurrency 8 --duration 60
-  clef_bench.py run  --urls http://10.0.1.5:8000,http://10.0.1.5:8001 --mode open --rate 12 --duration 60
+  clef_bench.py run  --urls http://192.0.2.10:8000,http://192.0.2.10:8001 --mode open --rate 12 --duration 60
   clef_bench.py find-max --urls http://localhost:9100 --p95-ms 300
 
 Replica URLs are used round-robin per request. Latency in open-loop mode is counted from the scheduled
@@ -241,11 +241,13 @@ async def run_closed(post: PostFn, urls: list[str], cases: list[Case], *, concur
 
 
 async def run_open(post: PostFn, urls: list[str], cases: list[Case], *, rate: float, duration: float, warmup: float,
-                   poisson: bool = True, max_inflight: int = 5000, seed: int = 1) -> tuple[list[Sample], float]:
+                   poisson: bool = True, max_inflight: int = 5000, seed: int = 1,
+                   grace: float = 60.0) -> tuple[list[Sample], float]:
     pick = _picker(urls, cases, seed)
     rng = random.Random(seed + 1)
     samples: list[Sample] = []
     tasks: set[asyncio.Task] = set()
+    sched_of: dict[asyncio.Task, float] = {}
     t_start = time.perf_counter()
     t_meas, t_end = t_start + warmup, t_start + warmup + duration
 
@@ -268,12 +270,16 @@ async def run_open(post: PostFn, urls: list[str], cases: list[Case], *, rate: fl
             url, body = pick()
             t = asyncio.create_task(one(nxt, url, body))
             tasks.add(t)
+            sched_of[t] = nxt
             t.add_done_callback(tasks.discard)
         nxt += rng.expovariate(rate) if poisson else 1.0 / rate
     if tasks:
-        await asyncio.wait(tasks, timeout=60)
-        for t in list(tasks):
+        await asyncio.wait(tasks, timeout=grace)
+        now = time.perf_counter()
+        for t in list(tasks):  # still pending after the grace: an error sample each, never silently dropped
             t.cancel()
+            if sched_of[t] >= t_meas:
+                samples.append(Sample(sched_of[t], (now - sched_of[t]) * 1000, False, "cancelled_after_grace"))
     return samples, duration
 
 

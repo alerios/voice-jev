@@ -80,6 +80,9 @@ def render(env: dict) -> str:
             lines.append(f"CLEF_GPUS={gpus}")
     elif replicas != 1 or mode != "lock" or gpus:
         raise SystemExit("CLEF_REPLICAS / CLEF_MODE / CLEF_GPUS only apply to MODEL=clef-omni")
+    for name, pat in (("REPO", r"[\w.-]+/[\w.-]+"), ("REV", r"[0-9a-f]{40}"), ("PY", r"3\.\d+")):
+        if not re.fullmatch(pat, env.get(name) or ""):
+            raise SystemExit(f"{name} must match {pat}, got {env.get(name)!r}")
     if model == "qwen-audio-jev":
         # The model's own Space app on 127.0.0.1:7860 (no server bundle, no replicas); pinned space and bench revisions.
         if bind != "127.0.0.1":

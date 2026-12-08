@@ -163,3 +163,9 @@ def test_qwen_audio_jev_rejects_bad_inputs():
         r.render({**QWEN, "CLEF_BIND": "0.0.0.0"})
     with pytest.raises(SystemExit):
         r.render({**QWEN, "CLEF_REPLICAS": "2"})
+
+
+@pytest.mark.parametrize("key,bad", [("REPO", "x; rm -rf /"), ("REV", "abc$(id)"), ("PY", "3.12; id")])
+def test_repo_rev_py_are_validated(key, bad):
+    with pytest.raises(SystemExit, match=key):
+        r.render({**BASE, key: bad})
