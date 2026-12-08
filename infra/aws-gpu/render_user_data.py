@@ -47,7 +47,7 @@ def render(env: dict) -> str:
     bind = env.get("CLEF_BIND") or "127.0.0.1"
     if not re.fullmatch(r"[0-9.]+", bind):
         raise SystemExit(f"CLEF_BIND must be an IPv4 address, got {bind!r}")
-    lines = [f"CLEF_BIND={bind}"]
+    lines = [f"CLEF_BIND={bind}", f"CLEF_REPLICAS_FORCE={'1' if env.get('CLEF_REPLICAS_FORCE') == '1' else '0'}"]
     if model == "clef-omni":
         lines += [f"CLEF_MODE={mode}",
                   f"CLEF_BATCH_MAX={_int(env, 'CLEF_BATCH_MAX', '8', 1, 256)}",
@@ -60,8 +60,7 @@ def render(env: dict) -> str:
     subs = {"__TTL_MIN__": str(_int(env, "TTL_MIN", "120", 1, 10**5)), "__MODEL_NAME__": model,
             "__MODEL_REPO__": env["REPO"], "__REVISION__": env["REV"], "__PYTHON__": env["PY"],
             "__PIP_INSTALL__": env["PIP"], "__SERVER_B64__": bundle(model), "__SERVER_ENV__": "\n".join(lines),
-            "__REPLICAS__": str(replicas), "__REPLICAS_FORCE__": "1" if env.get("CLEF_REPLICAS_FORCE") == "1" else "0",
-            "__MPS__": "1" if env.get("CLEF_MPS") == "1" else "0"}
+            "__REPLICAS__": str(replicas), "__MPS__": "1" if env.get("CLEF_MPS") == "1" else "0"}
     for k, v in subs.items():
         t = t.replace(k, v)
     if re.search(r"__[A-Z_]+__", t.replace("__pycache__", "")):

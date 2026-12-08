@@ -49,23 +49,33 @@ WantedBy=multi-user.target
 UNIT
 systemctl daemon-reload
 
-REPLICAS=__REPLICAS__
-FORCE=__REPLICAS_FORCE__
-[ "__MPS__" = "1" ] && nvidia-cuda-mps-control -d || true
+# (Re)start K replicas, one at a time, only while GPU memory allows: usage `clef-replicas K` (reconfigure.sh uses it too).
+cat > /usr/local/bin/clef-replicas <<'SCRIPT'
+#!/bin/bash
+set -uo pipefail
+K=${1:?usage: clef-replicas K}
+set -a; . /etc/voice-jev/model.env; set +a
 gpu_used() { nvidia-smi --query-gpu=memory.used --format=csv,noheader,nounits | head -1; }
 gpu_free() { nvidia-smi --query-gpu=memory.free --format=csv,noheader,nounits | head -1; }
+systemctl stop 'decision-model@*' 2>/dev/null
+for _ in $(seq 1 60); do [ "$(gpu_used)" -lt 2000 ] && break; sleep 2; done
 BASE_USED=$(gpu_used); PER_MB=0
-for i in $(seq 0 $((REPLICAS-1))); do
+for i in $(seq 0 $((K-1))); do
   PORT=$((8000+i))
-  if [ "$i" -gt 0 ] && [ "$FORCE" != "1" ]; then   # K up to what GPU memory allows, measured from replica 0
+  if [ "$i" -gt 0 ] && [ "${CLEF_REPLICAS_FORCE:-0}" != "1" ]; then   # K up to what GPU memory allows, measured from replica 0
     NEED=$((PER_MB + PER_MB/10 + 2048))
     if [ "$(gpu_free)" -lt "$NEED" ]; then
-      echo "replica $i NOT started: GPU free $(gpu_free) MiB < $NEED MiB (replica 0 took $PER_MB MiB). Stopping at $i replica(s)."
+      echo "replica $i NOT started: GPU free $(gpu_free) MiB < $NEED MiB (replica 0 took $PER_MB MiB). Running $i replica(s)."
       break
     fi
   fi
   systemctl enable --now decision-model@$PORT.service
-  for _ in $(seq 1 360); do curl -sf -m 3 localhost:$PORT/healthz >/dev/null && break; sleep 5; done   # load replicas one by one (host RAM)
+  for _ in $(seq 1 360); do curl -sf -m 3 localhost:$PORT/healthz >/dev/null && break; sleep 5; done   # one at a time (host RAM)
   [ "$i" -eq 0 ] && PER_MB=$(( $(gpu_used) - BASE_USED ))
 done
+echo "replicas up: $(systemctl list-units --no-legend 'decision-model@*' | grep -c running) of $K requested; per-replica GPU MiB: $PER_MB"
+SCRIPT
+chmod +x /usr/local/bin/clef-replicas
+[ "__MPS__" = "1" ] && nvidia-cuda-mps-control -d || true
+/usr/local/bin/clef-replicas __REPLICAS__
 echo "voice-jev setup done $(date -u +%FT%TZ)"
