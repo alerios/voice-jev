@@ -89,7 +89,7 @@ class QwenAudioJevProvider:
     name = VENDOR
 
     def __init__(self, model: str | None, params: dict):
-        self.model = model or params.get("space", SPACE)
+        self.model = params.get("space") or model or SPACE  # a `space` param (id or URL, e.g. a self-hosted app) wins
         self.params = params
         self.api_name = params.get("api_name", "/decide")
         self.capabilities = Capabilities(
