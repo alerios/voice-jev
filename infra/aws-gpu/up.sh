@@ -32,13 +32,18 @@ case "$MODEL" in
              SERVER=decibel_server.py; PIP='uv pip install -p .venv -r "$M/requirements.txt" fastapi "uvicorn[standard]"' ;;
   clef-omni) REPO=Cloudflare/clef-omni; REV=${CLEF_REVISION:-189097bdeaaaea246bd876310d4ae30f9a50415a}; PY=3.12
              SERVER=clef_server.py; PIP='uv pip install -p .venv "torch==2.11.0" torchvision "transformers==5.10.2" accelerate safetensors pillow av soundfile numpy fastapi "uvicorn[standard]"' ;;
-  *) echo "Unknown MODEL=$MODEL (use decibel or clef-omni)"; exit 1 ;;
+  qwen-audio-jev) REPO=FunAudioLLM/Qwen-Audio-3.1-Jev; REV=${QWEN_REVISION:-be16029396113b809b8ca5212b7851152f67fda4}; PY=3.12
+             SPACE_REV=${QWEN_SPACE_REVISION:-e435ffef93ec2f6cf9c24ec6db7f08fd30d4e8f4}   # the Space app, run as is on 127.0.0.1:7860
+             BENCH_BASE=${BENCH_BASE:-e30c112b3a90457a9b7416201c389b422b6ab642}           # voice-jev commit cloned on the box
+             SERVER=decibel_server.py; PIP=""; TPL_FILE=user-data-qwen.sh.tpl ;;
+  *) echo "Unknown MODEL=$MODEL (use decibel, clef-omni or qwen-audio-jev)"; exit 1 ;;
 esac
-UD=$(TTL_MIN="$TTL_MIN" MODEL="$MODEL" REPO="$REPO" REV="$REV" PY="$PY" PIP="$PIP" SERVER="$D/$SERVER" TPL="$D/user-data.sh.tpl" python3 -c '
+TPL_FILE=${TPL_FILE:-user-data.sh.tpl}
+UD=$(SPACE_REV="${SPACE_REV:-}" BENCH_BASE="${BENCH_BASE:-}" TTL_MIN="$TTL_MIN" MODEL="$MODEL" REPO="$REPO" REV="$REV" PY="$PY" PIP="$PIP" SERVER="$D/$SERVER" TPL="$D/$TPL_FILE" python3 -c '
 import base64, os
 t = open(os.environ["TPL"]).read()
 for k, v in {"__TTL_MIN__": os.environ["TTL_MIN"], "__MODEL_NAME__": os.environ["MODEL"], "__MODEL_REPO__": os.environ["REPO"],
-             "__REVISION__": os.environ["REV"], "__PYTHON__": os.environ["PY"], "__PIP_INSTALL__": os.environ["PIP"],
+             "__REVISION__": os.environ["REV"], "__SPACE_REVISION__": os.environ["SPACE_REV"], "__BENCH_BASE__": os.environ["BENCH_BASE"], "__PYTHON__": os.environ["PY"], "__PIP_INSTALL__": os.environ["PIP"],
              "__SERVER_B64__": base64.b64encode(open(os.environ["SERVER"], "rb").read()).decode()}.items():
     t = t.replace(k, v)
 print(t)')
