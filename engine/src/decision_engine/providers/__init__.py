@@ -8,6 +8,7 @@ from .gemini_decision import GeminiDecisionProvider
 from .http_generic import HttpGenericProvider
 from .hume_audio import HumeAudioProvider
 from .mock import MockProvider
+from .qwen_audio_jev import QwenAudioJevProvider
 
 REGISTRY: dict[str, type] = {
     "mock": MockProvider,
@@ -16,6 +17,7 @@ REGISTRY: dict[str, type] = {
     "clef_omni": ClefOmniProvider,
     "hume_audio": HumeAudioProvider,
     "duplexjev": DuplexJevProvider,
+    "qwen_audio_jev": QwenAudioJevProvider,
 }
 
 

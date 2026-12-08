@@ -73,3 +73,19 @@ clef-omni-rig:
   params:
     max_seconds: 300
     timeout_s: 60
+
+qwen-audio-jev-hf:
+  # Qwen-Audio-3.1-Jev (~35B MoE) via the FunAudioLLM Hugging Face Space (ZeroGPU quota; HF_TOKEN needed).
+  # Weights CC BY-NC-SA 4.0: evaluation only. Choice, noul and score are all native (one call per question).
+  # `space` may be an id or a URL; set option_order: reversed to reverse the choice candidates.
+  provider: qwen_audio_jev
+  model: FunAudioLLM/qwen-audio-jev
+  params: {api_name: /decide, option_order: original, max_attempts: 3, timeout_s: 120}
+
+qwen-audio-jev-tiny-hf:
+  # Qwen-Audio-3.1-Jev-Tiny (~0.9B, runs on CPU in the Space) through the same Space's /decide_tiny endpoint.
+  # (The standalone hugging-apps/qwen-audio-jev-tiny Space refuses single-clip noul, so it is not the default.)
+  # Weights CC BY-NC-SA 4.0: evaluation only. Tiny's answers depend on candidate order.
+  provider: qwen_audio_jev
+  model: FunAudioLLM/qwen-audio-jev
+  params: {api_name: /decide_tiny, option_order: original, max_attempts: 3, timeout_s: 120}
