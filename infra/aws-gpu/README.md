@@ -139,6 +139,19 @@ Run it again with the largest `CLEF_BATCH_MAX` you intend to use.
 What to record per configuration: max decisions/s at p95 <= 300 ms (`find-max`), the p50/p95/p99 and errors at that rate,
 `/stats` (mean batch size, mean `run_ms`), `nvidia-smi` memory and utilisation, and the parity verdict. Stop with `./down.sh`.
 
+### Result (2026-12-08, one g7e.4xlarge, RTX PRO 6000 Blackwell 96 GB)
+
+| Setup | Decisions/s (closed loop) | p95 latency | Parity vs lock (limit 0.01) |
+|---|---:|---:|---|
+| Lock, batch 1 (today) | 5.5 at concurrency 1 | 194 ms | baseline |
+| Batch B=8, 15 ms | 9.8 / 13.3 / 16.2 at concurrency 4 / 8 / 16 | 425 / 617 / 1012 ms | **fails**: up to 0.11 in mixed batches (rows alone match) |
+| 2 replicas on one GPU | - | - | does not fit: one model uses 62.6 GB of the 96 GB |
+
+- GPU time is about 165 ms per decision whatever the clip length (2.8 s to 30 s), so one GPU serves about 5.5-6 decisions/s.
+- Batching triples throughput, but padding changes the probabilities of rows that share a batch with longer ones, beyond the 0.01
+  parity rule, so it stays off (`CLEF_MODE=lock`, the default). Batched rows run alone match the baseline.
+- Scale-out is one server per GPU (`CLEF_GPUS`): about 24 GPUs for 2,000 concurrent calls at one decision per 15 s call.
+
 ### Tests (CPU, no GPU)
 
 ```bash
