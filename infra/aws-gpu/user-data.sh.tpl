@@ -42,6 +42,8 @@ After=network-online.target
 WorkingDirectory=/opt/models
 EnvironmentFile=/etc/voice-jev/model.env
 Environment=CLEF_PORT=%i
+# CLEF_GPUS mode: clef-replicas writes /etc/voice-jev/gpu-<port>.env with CUDA_VISIBLE_DEVICES=<port-8000> (absent otherwise)
+EnvironmentFile=-/etc/voice-jev/gpu-%i.env
 ExecStart=/opt/models/.venv/bin/uvicorn server:app --host ${CLEF_BIND} --port %i
 Restart=on-failure
 [Install]
@@ -58,7 +60,28 @@ set -a; . /etc/voice-jev/model.env; set +a
 gpu_used() { nvidia-smi --query-gpu=memory.used --format=csv,noheader,nounits | head -1; }
 gpu_free() { nvidia-smi --query-gpu=memory.free --format=csv,noheader,nounits | head -1; }
 systemctl stop 'decision-model@*' 2>/dev/null
-for _ in $(seq 1 60); do [ "$(gpu_used)" -lt 2000 ] && break; sleep 2; done
+for _ in $(seq 1 60); do [ "$(nvidia-smi --query-gpu=memory.used --format=csv,noheader,nounits | sort -n | tail -1)" -lt 2000 ] && break; sleep 2; done
+# CLEF_GPUS=auto|N: ONE server process per GPU, pinned with CUDA_VISIBLE_DEVICES=i, on port 8000+i. The weights are on disk once and
+# every process loads from the same directory. Started in waves of CLEF_START_PARALLEL (default 4) so host RAM and disk are not hit by 8
+# loads at once; no GPU-memory check (each GPU is empty). CLEF_REPLICAS is ignored in this mode.
+if [ -n "${CLEF_GPUS:-}" ]; then
+  NG=$(nvidia-smi -L | wc -l)
+  if [ "$CLEF_GPUS" = auto ]; then K=$NG; else K=$CLEF_GPUS; fi
+  if [ "$K" -gt "$NG" ]; then echo "CLEF_GPUS=$K but only $NG GPU(s): using $NG"; K=$NG; fi
+  rm -f /etc/voice-jev/gpu-*.env
+  for i in $(seq 0 $((K-1))); do echo "CUDA_VISIBLE_DEVICES=$i" > /etc/voice-jev/gpu-$((8000+i)).env; done
+  W=${CLEF_START_PARALLEL:-4}
+  for i in $(seq 0 $((K-1))); do
+    systemctl enable --now --no-block decision-model@$((8000+i)).service
+    if [ $(( (i+1) % W )) -eq 0 ] || [ "$i" -eq $((K-1)) ]; then   # end of a wave: wait for its servers
+      for j in $(seq $((i - (i % W))) "$i"); do
+        for _ in $(seq 1 360); do curl -sf -m 3 localhost:$((8000+j))/healthz >/dev/null && break; sleep 5; done
+      done
+    fi
+  done
+  echo "gpu servers up: $(systemctl list-units --no-legend 'decision-model@*' | grep -c running) of $K GPUs ($NG present), ports 8000..$((8000+K-1))"
+  exit 0
+fi
 BASE_USED=$(gpu_used); PER_MB=0
 for i in $(seq 0 $((K-1))); do
   PORT=$((8000+i))

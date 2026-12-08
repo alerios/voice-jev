@@ -39,8 +39,9 @@ esac
 # CLEF_REPLICAS_FORCE=1 (skip that memory check), CLEF_MPS=1 (start the CUDA MPS daemon first).
 # RIG_SG_ID: a load-rig security group allowed to reach 8000..8000+K-1; without it the server stays on 127.0.0.1.
 CLEF_REPLICAS=${CLEF_REPLICAS:-1}
+CLEF_GPUS=${CLEF_GPUS:-}   # auto|N: one server per GPU on a multi-GPU box (ports 8000+i); exclusive with CLEF_REPLICAS>1
 [ -n "${RIG_SG_ID:-}" ] && CLEF_BIND=0.0.0.0 || CLEF_BIND=127.0.0.1
-UD=$(TTL_MIN="$TTL_MIN" MODEL="$MODEL" REPO="$REPO" REV="$REV" PY="$PY" PIP="$PIP" CLEF_REPLICAS="$CLEF_REPLICAS" CLEF_BIND="$CLEF_BIND" \
+UD=$(TTL_MIN="$TTL_MIN" MODEL="$MODEL" REPO="$REPO" REV="$REV" PY="$PY" PIP="$PIP" CLEF_REPLICAS="$CLEF_REPLICAS" CLEF_GPUS="$CLEF_GPUS" CLEF_BIND="$CLEF_BIND" \
   CLEF_MODE="${CLEF_MODE:-}" CLEF_BATCH_MAX="${CLEF_BATCH_MAX:-}" CLEF_BATCH_WAIT_MS="${CLEF_BATCH_WAIT_MS:-}" \
   CLEF_BATCH_TOKEN_BUDGET="${CLEF_BATCH_TOKEN_BUDGET:-}" CLEF_QUEUE_MAX="${CLEF_QUEUE_MAX:-}" CLEF_REPLICAS_FORCE="${CLEF_REPLICAS_FORCE:-}" CLEF_MPS="${CLEF_MPS:-}" \
   python3 "$D/render_user_data.py") || { aws ec2 delete-security-group --group-id "$SG"; rm -f "$STATE"; exit 1; }
@@ -59,10 +60,11 @@ done
 rm -f "$D/.launch-err"
 if [ -z "$IID" ]; then aws ec2 delete-security-group --group-id "$SG"; rm -f "$STATE"; echo "Launch failed; nothing left behind."; exit 1; fi
 echo "IID=$IID" >> "$STATE"
+NPORTS=$CLEF_REPLICAS; [ -n "$CLEF_GPUS" ] && NPORTS=8   # one port per GPU (up to 8)
 if [ -n "${RIG_SG_ID:-}" ]; then   # the rig reaches the replicas directly; nothing else is opened
   aws ec2 authorize-security-group-ingress --group-id "$SG" --ip-permissions \
-    "IpProtocol=tcp,FromPort=8000,ToPort=$((8000+CLEF_REPLICAS-1)),UserIdGroupPairs=[{GroupId=$RIG_SG_ID,Description=voice-jev-load-rig}]" >/dev/null
-  echo "Ingress: tcp 8000-$((8000+CLEF_REPLICAS-1)) from $RIG_SG_ID only (servers bind 0.0.0.0)."
+    "IpProtocol=tcp,FromPort=8000,ToPort=$((8000+NPORTS-1)),UserIdGroupPairs=[{GroupId=$RIG_SG_ID,Description=voice-jev-load-rig}]" >/dev/null
+  echo "Ingress: tcp 8000-$((8000+NPORTS-1)) from $RIG_SG_ID only (servers bind 0.0.0.0)."
 fi
 
 ALARM="voice-jev-gpu-idle-$IID"

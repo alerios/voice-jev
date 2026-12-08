@@ -44,6 +44,11 @@ def render(env: dict) -> str:
     mode = env.get("CLEF_MODE") or "lock"
     if mode not in ("lock", "batch"):
         raise SystemExit(f"CLEF_MODE must be lock or batch, got {mode!r}")
+    gpus = (env.get("CLEF_GPUS") or "").strip()
+    if gpus and gpus != "auto" and not (re.fullmatch(r"\d+", gpus) and 1 <= int(gpus) <= 8):
+        raise SystemExit(f"CLEF_GPUS must be auto or an integer in 1..8, got {gpus!r}")
+    if gpus and replicas != 1:
+        raise SystemExit("CLEF_GPUS (one server per GPU) and CLEF_REPLICAS (several servers on one GPU) are exclusive")
     bind = env.get("CLEF_BIND") or "127.0.0.1"
     if not re.fullmatch(r"[0-9.]+", bind):
         raise SystemExit(f"CLEF_BIND must be an IPv4 address, got {bind!r}")
@@ -54,8 +59,10 @@ def render(env: dict) -> str:
                   f"CLEF_BATCH_WAIT_MS={_int(env, 'CLEF_BATCH_WAIT_MS', '15', 0, 1000)}",
                   f"CLEF_BATCH_TOKEN_BUDGET={_int(env, 'CLEF_BATCH_TOKEN_BUDGET', '0', 0, 10**7)}",
                   f"CLEF_QUEUE_MAX={_int(env, 'CLEF_QUEUE_MAX', '256', 1, 10**5)}"]
-    elif replicas != 1 or mode != "lock":
-        raise SystemExit("CLEF_REPLICAS / CLEF_MODE only apply to MODEL=clef-omni")
+        if gpus:
+            lines.append(f"CLEF_GPUS={gpus}")
+    elif replicas != 1 or mode != "lock" or gpus:
+        raise SystemExit("CLEF_REPLICAS / CLEF_MODE / CLEF_GPUS only apply to MODEL=clef-omni")
     t = (HERE / "user-data.sh.tpl").read_text()
     subs = {"__TTL_MIN__": str(_int(env, "TTL_MIN", "120", 1, 10**5)), "__MODEL_NAME__": model,
             "__MODEL_REPO__": env["REPO"], "__REVISION__": env["REV"], "__PYTHON__": env["PY"],

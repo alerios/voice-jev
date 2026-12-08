@@ -86,3 +86,58 @@ def test_reconfigure_builds_validated_ssm_commands(tmp_path):
 def test_up_sh_and_scripts_have_valid_syntax():
     for f in ("up.sh", "status.sh", "tunnel.sh", "down.sh", "reconfigure.sh"):
         subprocess.run(["bash", "-n", f], check=True, cwd=r.HERE)
+
+
+def test_gpus_auto_renders_one_server_per_gpu():
+    out = r.render({**BASE, "CLEF_GPUS": "auto", "CLEF_MODE": "lock"})
+    assert "CLEF_GPUS=auto" in out and "CUDA_VISIBLE_DEVICES=$i" in out and "EnvironmentFile=-/etc/voice-jev/gpu-%i.env" in out
+    assert "systemctl enable --now --no-block decision-model@$((8000+i)).service" in out
+    bash_ok(out)
+    assert "CLEF_GPUS=4" in r.render({**BASE, "CLEF_GPUS": "4"})
+
+
+@pytest.mark.parametrize("bad", [{"CLEF_GPUS": "0"}, {"CLEF_GPUS": "9"}, {"CLEF_GPUS": "all"}, {"CLEF_GPUS": "2", "CLEF_REPLICAS": "2"}])
+def test_bad_gpus_refused(bad):
+    with pytest.raises(SystemExit):
+        r.render({**BASE, **bad})
+
+
+def test_gpus_only_for_clef():
+    with pytest.raises(SystemExit):
+        r.render({**BASE, "MODEL": "decibel", "REPO": "x/y", "PY": "3.11", "CLEF_GPUS": "auto"})
+
+
+def _clef_replicas_script(out: str) -> str:
+    return out.split("<<'SCRIPT'\n")[1].split("\nSCRIPT")[0]
+
+
+def test_gpu_mode_script_pins_each_gpu_and_ports(tmp_path):
+    """Run the on-box helper's GPU branch with stub nvidia-smi/systemctl/curl: 8 GPUs -> ports 8000..8007, CUDA_VISIBLE_DEVICES=i."""
+    import os
+    out = r.render({**BASE, "CLEF_GPUS": "auto"})
+    script = _clef_replicas_script(out)
+    bindir = tmp_path / "bin"; bindir.mkdir()
+    etc = tmp_path / "etc"; etc.mkdir()
+    calls = tmp_path / "calls.log"
+    (bindir / "nvidia-smi").write_text('#!/bin/bash\nif [ "$1" = -L ]; then for i in 0 1 2 3 4 5 6 7; do echo "GPU $i: x"; done; else echo 100; fi\n')
+    (bindir / "systemctl").write_text(f'#!/bin/bash\necho "$@" >> {calls}\n[ "$1" = list-units ] && for i in 0 1 2 3 4 5 6 7; do echo "decision-model@800$i.service loaded active running x"; done\nexit 0\n')
+    (bindir / "curl").write_text("#!/bin/bash\nexit 0\n")
+    (bindir / "sleep").write_text("#!/bin/bash\nexit 0\n")
+    for f in bindir.iterdir():
+        f.chmod(0o755)
+    (etc / "model.env").write_text("CLEF_GPUS=auto\n")
+    script = script.replace("/etc/voice-jev", str(etc))
+    p = tmp_path / "clef-replicas"; p.write_text(script); p.chmod(0o755)
+    res = subprocess.run(["bash", str(p), "1"], capture_output=True, text=True, env={"PATH": f"{bindir}:{os.environ['PATH']}"})
+    assert res.returncode == 0, res.stderr
+    for i in range(8):
+        assert (etc / f"gpu-{8000 + i}.env").read_text().strip() == f"CUDA_VISIBLE_DEVICES={i}"
+    started = [ln for ln in calls.read_text().splitlines() if "enable" in ln]
+    assert [ln.split("@")[1].split(".")[0] for ln in started] == [str(8000 + i) for i in range(8)]
+    assert "8 of 8 GPUs" in res.stdout
+    # N smaller than the GPUs present, and N larger (capped)
+    (etc / "model.env").write_text("CLEF_GPUS=3\n")
+    calls.write_text("")
+    subprocess.run(["bash", str(p), "1"], capture_output=True, text=True, env={"PATH": f"{bindir}:{os.environ['PATH']}"}, check=True)
+    assert len([ln for ln in calls.read_text().splitlines() if "enable" in ln]) == 3
+    assert not (etc / "gpu-8003.env").exists()
