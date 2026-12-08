@@ -176,3 +176,11 @@ def test_cli_run_closed(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(cb, "build_workload", lambda repo, sets, cross=False: CASES)
     rc = cb.main(["run", "--urls", "http://a", "--mode", "closed", "--concurrency", "3", "--duration", "0.4", "--warmup", "0.1"])
     assert rc == 0 and "dec/s" in capsys.readouterr().out
+
+
+async def test_requests_pending_after_grace_are_errors_not_dropped():
+    f = Fake(service_s=1.0)
+    async with client_for(a=f) as c:
+        samples, _ = await cb.run_open(cb.make_post(c, 20), ["http://a"], CASES, rate=20, duration=0.3, warmup=0.0,
+                                       poisson=False, grace=0.05)
+    assert samples and all(s.status == "cancelled_after_grace" and not s.ok for s in samples)
