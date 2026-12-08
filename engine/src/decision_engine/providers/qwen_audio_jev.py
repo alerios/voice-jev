@@ -123,7 +123,7 @@ class QwenAudioJevProvider:
         with tempfile.NamedTemporaryFile(suffix=".wav") as f:
             f.write(wav)
             f.flush()
-            job = self._get_client().submit(self.api_name, audio_0=handle_file(f.name), **kw)
+            job = self._get_client().submit(api_name=self.api_name, audio_0=handle_file(f.name), **kw)
             try:
                 return job.result(timeout=float(self.params.get("timeout_s", 120)))
             except FutureTimeout as e:
