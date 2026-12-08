@@ -40,7 +40,8 @@ exits the launcher stops the others and exits 1; SIGTERM/SIGINT stops all worker
 `uvicorn --factory voice_app.app:create_app --port 8100` command above still works unchanged.
 
 Settings: `DECISION_PROFILE`, `DECISION_ENGINE_URL`, `TTS_PROVIDER` (gemini|cloudflare|mock), `TTS_VOICE`, `DIALOGUE`,
-`DIALOGUE_OUTBOUND` (dialogue for calls whose session:new has `direction: "outbound"`, default `outbound_amd`),
+`DIALOGUE_OUTBOUND` (dialogue for calls whose session:new has `direction: "outbound"`, default `outbound_amd`; `outbound_amd_hold` is the AMD-only load-test variant: one decision per call, then a person is held 240 s
+with no decisions),
 `PUBLIC_WS_BASE`, `CALLS_DIR` (per-call JSON logs, default `calls/`, gitignored), `TTS_TIMEOUT_S` (TTS HTTP timeout,
 default 8). The app also closes with 1009 any media frame over 1 MiB or /app message over 256 KiB; keep
 `--ws-max-size 1048576` (1 MiB) on uvicorn so oversized frames are rejected before buffering. With engine VAD each
@@ -101,7 +102,7 @@ default 64). Metrics: `voiceapp_engine_vad_calls_total` (calls that negotiated e
 
 ## Dialogue YAML
 
-Dialogues live in `src/voice_app/dialogues/` (`u2_inbound`, `confirm_only`, `outbound_amd`). Listen keys per node:
+Dialogues live in `src/voice_app/dialogues/` (`u2_inbound`, `confirm_only`, `outbound_amd`, `outbound_amd_hold`). Listen keys per node:
 
 - `mode`: `utterance` (default), `window` (`windowMs`) or `silence`.
 - `extras` (default `true`): `false` sends only the node's own question (no `wants_human` / `frustration`) and never
