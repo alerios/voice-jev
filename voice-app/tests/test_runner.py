@@ -808,3 +808,65 @@ nodes:
 """
     with pytest.raises(dlg.DialogueError, match="silence-mode node cannot use reprompt"):
         load(sil)
+
+
+async def _hold(tmp_path):
+    h = Harness(tmp_path, "outbound_amd_hold")
+    await h.runner.start()
+    return h
+
+
+def _decide_turns(h):
+    # a decide request is made only for a turn that listens with a question
+    return [t for t in h.turns if t.listen is not None and t.listen.mode != "silence"]
+
+
+def test_outbound_amd_hold_loads_and_matches_amd_who():
+    d, amd = dlg.load("outbound_amd_hold"), dlg.load("outbound_amd")
+    assert d.start == "who"
+    assert d.nodes["who"] == amd.nodes["who"].model_copy(update={"options": d.nodes["who"].options})
+    assert d.nodes["who"].threshold == 0.6
+    hold = d.nodes["agent_hold"].listen
+    assert (hold.mode, hold.silenceMs, hold.maxWaitMs) == ("silence", 240000, 240000)
+    assert "opener" not in d.nodes and "booked" not in d.nodes
+
+
+async def test_amd_hold_person_holds_then_ends_with_one_decide(tmp_path):
+    h = await _hold(tmp_path)
+    await h.say("person", 0.9)
+    assert _says(h.turn) == "Connecting you to an agent now."
+    await h.runner.on_result(TurnEnded(turnId=h.turn.turnId, action=None))
+    assert h.turn.listen.mode == "silence" and h.turn.listen.silenceMs == 240000
+    await h.raw(source="silence")  # the engine reports the 240 s of silence: no real wait
+    assert "Thank you, goodbye." in _says(h.turn)
+    await h.runner.on_result(TurnEnded(turnId=h.turn.turnId, action=h.turn.action))
+    assert h.ended == ["agent_hold"]
+    assert len(_decide_turns(h)) == 1
+
+
+async def test_amd_hold_machine_leaves_voicemail_with_one_decide(tmp_path):
+    h = await _hold(tmp_path)
+    await h.say("machine", 0.9)
+    await h.raw(source="silence")
+    assert "Please call us back to confirm" in _says(h.turn)
+    await h.runner.on_result(TurnEnded(turnId=h.turn.turnId, action=h.turn.action))
+    assert h.ended == ["voicemail_left"]
+    assert len(_decide_turns(h)) == 1
+
+
+async def test_amd_hold_screener_then_who2_person_holds(tmp_path):
+    h = await _hold(tmp_path)
+    await h.say("screener", 0.9)
+    await _screener_line(h)
+    assert "who2" in h.turn.listen.questions
+    await h.say("person", 0.9, qid="who2")
+    assert _says(h.turn) == "Connecting you to an agent now."
+
+
+async def test_amd_hold_screener_then_screened(tmp_path):
+    h = await _hold(tmp_path)
+    await h.say("screener", 0.9)
+    await _screener_line(h)
+    await h.raw(source="noInput")
+    await h.runner.on_result(TurnEnded(turnId=h.turn.turnId, action=h.turn.action))
+    assert h.ended == ["screened"]

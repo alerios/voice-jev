@@ -172,6 +172,22 @@ What to record per configuration: max decisions/s at p95 <= 300 ms (`find-max`),
 - Scale-out is one server per GPU (`CLEF_GPUS`): 2,000 concurrent calls at one decision per 15 s call need at least 24 GPUs at
   100% utilisation (a lower bound with no queueing headroom; about 35 at 70%).
 
+### Batch-size sweep for answering-machine detection (2026-12-09, same box type)
+
+For AMD the GPU sees one decision per call. This sweep checks how many AMD decisions a second one GPU serves per batch size, and whether batching changes the AMD answer. Measurements use the four AMD clips (`clef_bench.py --sets amd`, closed loop, and open loop with Poisson arrivals at a fixed rate), with `CLEF_BATCH_WAIT_MS=15`.
+
+| `CLEF_BATCH_MAX` | Max decisions/s (closed loop) | p95 at 8/s | p95 at 11/s | p95 at 15/s | AMD top answer vs lock (4 AMD clips × 2 prompt forms × 5 mixed rounds) |
+|---|---:|---:|---:|---:|---|
+| 1 (lock) | 5.8 | overloaded | overloaded | overloaded | baseline (p95 189 ms at concurrency 1) |
+| 2 | 9.7 | 710 ms | overloaded (4.6 s) | overloaded | no flips |
+| 4 | 13.0 | 486 ms | 597 ms | 1,233 ms (near saturation) | no flips |
+| 8 | 14.9 | 456 ms | 574 ms | **720 ms** (p99 906 ms) | no flips |
+
+- No batch size changed the top answer on any AMD clip. Voicemail and screener clips (lock 0.91-0.94) moved at most 0.01-0.09.
+- The live-person clip is the sensitive one. With the plain AMD prompt, lock mode scores it person 0.46, below voice-app's 0.6 threshold. Batched, the same clip scored 0.47-0.65 depending on its batch-mates, so in 3-4 of 5 rounds it crossed the threshold that decides `person` against `unknown_answer`. With the engine prompt (person 0.83 in lock mode) the shift was at most 0.035. Batching can change the outcome only on clips that are already borderline, and does so non-deterministically.
+- Throughput rises with the batch size: 1 → 2 gives 1.7x, 2 → 4 gives 1.3x, 4 → 8 gives 1.15x. At 15 decisions/s, B=8 holds p95 at 720 ms on one GPU with no headroom left. B=4 on two GPUs (about 26/s) would serve 15/s at roughly p95 0.4-0.5 s, interpolated between the 5/s and 8/s rows above.
+- On non-AMD clips asked the AMD question (ambiguous by design), the top answer flipped in 2 rounds each at B=2 and B=8, and never at B=4.
+
 ### Tests (CPU, no GPU)
 
 ```bash

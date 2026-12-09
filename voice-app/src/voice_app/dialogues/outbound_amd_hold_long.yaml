@@ -1,0 +1,75 @@
+# Same as outbound_amd_hold with a 900 s agent hold: reaches 2,000 concurrent calls at about 4.4 calls/s (one decision GPU).
+# AMD-only load-test dialogue: ONE decision per call (who answered), then a person is handed to an "agent" and
+# held for 240 s with no decisions (the far end sends silence); machine and screener paths as in outbound_amd.
+start: who
+slot: "Friday at 2pm"
+nodes:
+  who:
+    say: []
+    listen:
+      mode: utterance
+      extras: false
+      reprompt: false
+      noInputMs: 8000
+      endSilenceMs: 1500
+      maxUtteranceMs: 12000
+      state: "Outbound call: we placed this call and it was just answered. The agent has not spoken yet. Judge who or what is speaking: a live person, a voicemail or answering machine greeting, or a call screening assistant."
+      question:
+        id: who
+        type: choice
+        instructions: "Who or what answered this outbound phone call?"
+        options:
+          person: "A live human answering and speaking naturally"
+          machine: "A voicemail greeting or answering machine, possibly ending in a beep"
+          screener: "An automated assistant asking the caller to state their name or reason for calling"
+    threshold: 0.6
+    options:
+      person: {next: agent_say}
+      machine: {next: greeting_end}
+      screener: {next: screener_say}
+    onLowConfidence: unknown_end
+    onNoInput: unknown_end
+  agent_say:
+    say: ["Connecting you to an agent now."]
+    next: agent_hold
+  agent_hold:
+    listen: {mode: silence, silenceMs: 900000, maxWaitMs: 900000}
+    next: agent_end
+  agent_end: {say: ["Thank you, goodbye."], action: end_call, reason: agent_hold}
+  greeting_end:
+    listen: {mode: silence, silenceMs: 1200, maxWaitMs: 20000}
+    next: voicemail
+  voicemail:
+    say: ["Hi, this is the clinic calling about your appointment on {slot}. Please call us back to confirm. Thank you."]
+    action: end_call
+    reason: voicemail_left
+  screener_say:
+    say: ["This is the clinic, calling about your appointment."]
+    next: who2
+  who2:
+    say: []
+    listen:
+      mode: utterance
+      extras: false
+      reprompt: false
+      noInputMs: 8000
+      endSilenceMs: 1500
+      maxUtteranceMs: 12000
+      state: "Outbound call: we placed this call and it was just answered. The agent has not spoken yet. Judge who or what is speaking: a live person, a voicemail or answering machine greeting, or a call screening assistant."
+      question:
+        id: who2
+        type: choice
+        instructions: "Who or what answered this outbound phone call?"
+        options:
+          person: "A live human answering and speaking naturally"
+          machine: "A voicemail greeting or answering machine, possibly ending in a beep"
+          screener: "An automated assistant asking the caller to state their name or reason for calling"
+    threshold: 0.6
+    options:
+      person: {next: agent_say}
+      machine: {next: screened_end}
+      screener: {next: screened_end}
+    onLowConfidence: screened_end
+    onNoInput: screened_end
+  screened_end: {say: ["Thank you, goodbye."], action: end_call, reason: screened}
+  unknown_end: {say: [], action: end_call, reason: unknown_answer}
