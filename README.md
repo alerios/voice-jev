@@ -49,7 +49,7 @@ asks the decision model a few closed questions and branches on the answer.
 | [Decision Engine](engine/) | **Working.** `POST /v1/decide`, seven providers, 143 unit tests, verified live against Gemini Decision 1, Cloudflare Clef-omni (API and self-hosted), DuplexJev, Decagon Decibel, shlv/AudioJev, Qwen-Audio-3.1-Jev-Tiny and the full Qwen-Audio-3.1-Jev (verified self-hosted, its own Space app on AWS, after its free Space quota ran out) |
 | [Smoke benchmark](docs/bench/) | **Done:** 7 models (9 setups) × 6 phone clips (below). Full bench (calibration, coverage, cost per provider) planned |
 | [Disposable AWS GPU](infra/aws-gpu/) | **Working.** Self-hosts Decibel, Clef-omni, AudioJev or Qwen-Audio-3.1-Jev on one GPU with three automatic off-switches |
-| [voice-app](voice-app/) | **Working.** The call app: speaks the call-app protocol (jambonz-compatible), detects turns with Silero VAD, handles barge-in, plays TTS prompts (Gemini or Cloudflare), runs scripted dialogues and writes a log per call |
+| [voice-app](voice-app/) | **Working.** The call app: speaks media-engine's call-app API, detects turns with Silero VAD, handles barge-in, plays TTS prompts (Gemini or Cloudflare), runs scripted dialogues and writes a log per call |
 | Phone calls end to end | **Working** with [media-engine](https://github.com/alerios/media-engine): three recorded calls with a real Gemini decision and Cloudflare TTS ([demo](https://alerios.github.io/media-engine/demo/)) |
 
 ## Results: accuracy vs speed

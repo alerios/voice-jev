@@ -1,6 +1,6 @@
 # voice-app
 
-Direct app for the AI-Native Media Engine (U2 inbound dialogue). It is a call app: it speaks the call-app protocol (jambonz-compatible)
+Direct app for the AI-Native Media Engine (U2 inbound dialogue). It is a call app: it speaks media-engine's call-app API
 on its app socket (`/app`), serves the `listen` media websocket (`/media/{token}`), plays TTS prompts (Gemini), detects turns with
 Silero VAD, sends the caller audio to the Decision Engine and runs a scripted dialogue (`src/voice_app/dialogues/`).
 No STT and no LLM in this service.
