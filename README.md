@@ -108,6 +108,20 @@ media server in Rust. The [phone-call demo](https://alerios.github.io/media-engi
 booking assistant: each caller hears *"So Friday at 2pm. Shall I book it?"*, Gemini decides from the audio, and the call
 is booked or transferred to a person. It shows the call videos, stereo audio, decision probabilities and SIP ladders.
 
+### Recorded calls
+
+Each video is rendered from the call's packet capture: the caller and bot waveforms, a spectrogram of both sides, and
+the SIP, audio and decision events as they happened. Click a frame to play the call with sound (the caller is a SIPp
+stand-in playing a recorded clip; the decision and the bot's voice are real vendor calls).
+
+**Inbound: appointment confirmation** (Gemini decision, Cloudflare TTS)
+
+| “Yes, book it” → booked | Angry, wants a human → transfer | “Friday is no good…” → transfer |
+|---|---|---|
+| [![yes-book-it: decision yes p=0.91, booked](docs/demo/call-frames/yes-book-it.jpg)](https://alerios.github.io/media-engine/demo/media/demo_yes-book-it.mp4) | [![angry-wants-human: transferred to a person](docs/demo/call-frames/angry-wants-human.jpg)](https://alerios.github.io/media-engine/demo/media/demo_angry-wants-human.mp4) | [![different-day: wants another day, transferred](docs/demo/call-frames/different-day.jpg)](https://alerios.github.io/media-engine/demo/media/demo_different-day.mp4) |
+
+All three back to back: [demo_all_calls.mp4](https://alerios.github.io/media-engine/demo/media/demo_all_calls.mp4) (43 s).
+
 ## Architecture
 
 ```mermaid
