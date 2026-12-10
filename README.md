@@ -124,15 +124,15 @@ All three back to back: [demo_all_calls.mp4](https://alerios.github.io/rust-medi
 
 **Outbound: answering-machine detection** (Gemini decision; media-engine places the call with `POST /v1/calls`)
 
-The decision listens only to the called party's audio, so these calls use mock TTS: every bot line is a 440 Hz tone
-as long as the line would be (the solid orange blocks). The called party is a SIPp callee playing a real recording.
+The bot speaks with real TTS (Cloudflare Workers AI, Deepgram Aura), and Gemini makes the decision. The called party is a
+SIPp callee playing a real recording.
 
 | Person → booked | Voicemail → message left | Voicemail after a ringtone → message left | Call screener → screened |
 |---|---|---|---|
-| [![person_yes: who=person p=0.93, then yes p=0.99, booked](docs/demo/call-frames/amd_person_yes.jpg)](https://alerios.github.io/rust-media-engine/demo/media/demo_amd_person_yes.mp4) | [![voicemail: who=machine p=0.82, voicemail left](docs/demo/call-frames/amd_voicemail.jpg)](https://alerios.github.io/rust-media-engine/demo/media/demo_amd_voicemail.mp4) | [![voicemail after ringtone: who=machine p=0.79](docs/demo/call-frames/amd_voicemail-after-ringtone.jpg)](https://alerios.github.io/rust-media-engine/demo/media/demo_amd_voicemail-after-ringtone.mp4) | [![screener: who=screener p=0.97, then 0.86, screened](docs/demo/call-frames/amd_screener.jpg)](https://alerios.github.io/rust-media-engine/demo/media/demo_amd_screener.mp4) |
-| who = person 0.93, then confirm = yes 0.99 | who = machine 0.82 | who = machine 0.79 | who = screener 0.97, again 0.86 after the bot names itself |
+| [![person_yes: who=person p=0.92, then yes p=0.99, booked](docs/demo/call-frames/amd_person_yes.jpg)](https://alerios.github.io/rust-media-engine/demo/media/demo_amd_person_yes.mp4) | [![voicemail: who=machine p=0.85, voicemail left](docs/demo/call-frames/amd_voicemail.jpg)](https://alerios.github.io/rust-media-engine/demo/media/demo_amd_voicemail.mp4) | [![voicemail after ringtone: who=machine p=0.78](docs/demo/call-frames/amd_voicemail-after-ringtone.jpg)](https://alerios.github.io/rust-media-engine/demo/media/demo_amd_voicemail-after-ringtone.mp4) | [![screener: who=screener p=0.98, then 0.93, screened](docs/demo/call-frames/amd_screener.jpg)](https://alerios.github.io/rust-media-engine/demo/media/demo_amd_screener.mp4) |
+| who = person 0.92, then confirm = yes 0.99 | who = machine 0.85 | who = machine 0.78 | who = screener 0.98, again 0.93 after the bot names itself |
 
-All four back to back: [demo_amd_all_calls.mp4](https://alerios.github.io/rust-media-engine/demo/media/demo_amd_all_calls.mp4) (75 s). The load results for the same
+All four back to back: [demo_amd_all_calls.mp4](https://alerios.github.io/rust-media-engine/demo/media/demo_amd_all_calls.mp4) (73 s). The load results for the same
 dialogue (2,000 concurrent calls on one engine server) are on the [demo page](https://alerios.github.io/rust-media-engine/demo/#scale).
 
 ## Architecture
