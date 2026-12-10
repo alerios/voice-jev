@@ -6,6 +6,13 @@ A disposable GPU box for testing self-hosted decision models through the Decisio
 [Qwen-Audio-3.1-Jev](https://huggingface.co/FunAudioLLM/Qwen-Audio-3.1-Jev) (`MODEL=qwen-audio-jev ./up.sh`, see below). It is built to be short-lived:
 **it deletes itself**, and `down.sh` removes everything it created.
 
+<p align="center">
+  <img src="decision-aws-server-isometric.svg" alt="Isometric diagram of the self-hosted decision server: a private VPC with an app box (voice-app, Decision Engine, URL pool) and a g7e.48xlarge with one Clef-omni server per GPU, NVMe weights and an on-box TTL; SSM access with no open ports, a CloudWatch idle alarm and an EventBridge 24 h reaper outside" width="860">
+</p>
+
+The scaled-out form used for the load test: one server per GPU (`CLEF_GPUS`) on a multi-GPU box, reached from the Decision
+Engine's URL pool. A `g7e.4xlarge` is the same stack with one GPU. Dashed blocks are outside the VPC.
+
 ## What gets created
 
 | Resource | Purpose | Removed by |
