@@ -66,6 +66,8 @@ engine; otherwise the Python VAD/`Pacer` path. Settings `VAD_TRAILING_MS` (unset
 `ENGINE_VAD_PROGRESS_MS` (default 64); metrics `voiceapp_engine_vad_calls_total`, `voiceapp_utterances_total`,
 `voiceapp_playout_mark_timeouts_total`. Details in `voice-app/README.md`. Test helpers must follow the `listen` URL, never hard-code a media port.
 
+**Audio rate:** voice-app runs at **8 kHz mono L16 end to end** (`voice_app.audio.SAMPLE_RATE`, a module constant, not a setting). Phone audio is 8 kHz, so the media engine hands over caller frames as they are and prompts go back as they are: nothing is resampled per frame. Silero VAD (voice-app's fallback and the engine's) runs natively at 8 kHz (256-sample chunk, 32-sample context). Only the TTS output is resampled, once per synthesis (and cached), and the Decision Engine upsamples each clip to 16 kHz for the vendors. Frame sizes derive from the constant (20 ms = 320 bytes).
+
 Regenerate `voice-app/docs/api/openapi.json` after changing routes (`tests/test_openapi.py` fails on drift):
 
 ```bash
@@ -80,7 +82,7 @@ Settings come from env / repo-root `.env`: `DECISION_PROFILE`, `DECISION_ENGINE_
 - **One endpoint, `POST /v1/decide`.** The contract is the System One question shape (`noul`, `choice`, `score`
   questions keyed by id) plus `audio`, `state` (context text) and `profile`. Don't add a second decision endpoint.
 - **No thresholds in the engine.** It returns probabilities; callers decide.
-- **Pipeline order** (`service.decide`): decode to 16 kHz mono → clip length (pad short clips or 422; too long is 422)
+- **Pipeline order** (`service.decide`): decode to 16 kHz mono (an 8 kHz clip from voice-app is upsampled here, once; `tests/test_pipeline_8khz.py`) → clip length (pad short clips or 422; too long is 422)
   → question capability checks (422, never silent) → type emulation → split into chunks if the vendor caps questions
   per call → adapter-specific `validate` on every chunk → parallel vendor calls → normalisation.
 - **Adapters only translate wire formats.** Anything a vendor lacks (for example `noul`/`score` for a choice-only

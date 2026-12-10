@@ -19,7 +19,7 @@ from pathlib import Path
 from websockets.asyncio.client import connect
 from websockets.exceptions import ConnectionClosed
 
-from voice_app.audio import FRAME_BYTES, FRAME_MS, load_wav_16k
+from voice_app.audio import FRAME_BYTES, FRAME_MS, SAMPLE_RATE, load_wav
 
 # Paced TTS playback delivers a frame every 20 ms, so a gap of audio silence longer than this
 # (seconds) means the next frames belong to a new prompt, not the same one.
@@ -87,7 +87,7 @@ async def run(args: argparse.Namespace) -> dict:
         async with connect(listen["url"], max_size=None) as media:
             await media.send(json.dumps({
                 "callSid": call_sid, "from": "+15550001111", "to": "+15550002222",
-                "callId": call_sid, "sampleRate": 16000, "direction": args.direction,
+                "callId": call_sid, "sampleRate": SAMPLE_RATE, "direction": args.direction,
             }))
             t0 = mark["turn_start"] = time.monotonic()
 
@@ -135,8 +135,8 @@ async def run(args: argparse.Namespace) -> dict:
                 # outbound: the callee speaks first, so the first clip goes out at once (no prompt to wait for)
                 if not (args.direction == "outbound" and i == 0) and not await quiet_wait(args.prompt_timeout):
                     break
-                pcm = load_wav_16k(clip)
-                print(f"  sending clip {Path(clip).name} ({len(pcm) / 32000:.2f}s)")
+                pcm = load_wav(clip)
+                print(f"  sending clip {Path(clip).name} ({len(pcm) / (SAMPLE_RATE * 2):.2f}s)")
                 await stream(clip_frames(pcm))
                 mark["speech_end"].append(time.monotonic())
                 await stream(silence_frames(SILENCE_TAIL_MS))

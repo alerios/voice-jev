@@ -1,4 +1,5 @@
-"""16 kHz mono s16le helpers."""
+"""8 kHz mono s16le helpers. Phone audio is 8 kHz, so the whole app runs at that rate: no per-frame resampling
+between the media engine and voice-app. The rate is a module constant, not a setting."""
 from __future__ import annotations
 
 import math
@@ -10,13 +11,13 @@ from pathlib import Path
 import numpy as np
 from scipy.signal import resample_poly
 
-SAMPLE_RATE = 16000
+SAMPLE_RATE = 8000
 FRAME_MS = 20
-FRAME_BYTES = 640  # 320 samples * 2 bytes
+FRAME_BYTES = SAMPLE_RATE * FRAME_MS // 1000 * 2  # 160 samples * 2 bytes = 320
 
 
 def frames(pcm: bytes) -> Iterator[memoryview | bytes]:
-    """640-byte frames as zero-copy slices of `pcm`; only a short last frame is copied (zero padded)."""
+    """FRAME_BYTES-sized frames as zero-copy slices of `pcm`; only a short last frame is copied (zero padded)."""
     view = memoryview(pcm)
     for i in range(0, len(view), FRAME_BYTES):
         f = view[i : i + FRAME_BYTES]
@@ -35,7 +36,8 @@ def resample(x: np.ndarray, src: int, dst: int) -> np.ndarray:
     return np.clip(np.rint(y), -32768, 32767).astype(np.int16)
 
 
-def load_wav_16k(path: str | Path) -> bytes:
+def load_wav(path: str | Path) -> bytes:
+    """Read a WAV file as mono s16le at SAMPLE_RATE (resampled when the file has another rate)."""
     with wave.open(str(path), "rb") as w:
         ch, width, rate = w.getnchannels(), w.getsampwidth(), w.getframerate()
         raw = w.readframes(w.getnframes())

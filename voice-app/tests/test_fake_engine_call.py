@@ -1,6 +1,8 @@
 import importlib.util
 from pathlib import Path
 
+from voice_app.audio import FRAME_BYTES, SAMPLE_RATE
+
 spec = importlib.util.spec_from_file_location(
     "fake_engine_call", Path(__file__).resolve().parents[1] / "scripts" / "fake_engine_call.py")
 fec = importlib.util.module_from_spec(spec)
@@ -9,12 +11,12 @@ spec.loader.exec_module(fec)
 
 def test_silence_frames_count_and_size():
     fs = fec.silence_frames(1200)
-    assert len(fs) == 60 and all(len(f) == 640 for f in fs)
+    assert len(fs) == 60 and all(len(f) == FRAME_BYTES for f in fs)
 
 
 def test_clip_frames_pads_last():
-    fs = fec.clip_frames(b"\x01" * 700)
-    assert len(fs) == 2 and all(len(f) == 640 for f in fs)
+    fs = fec.clip_frames(b"\x01" * (FRAME_BYTES + 60))
+    assert len(fs) == 2 and all(len(f) == FRAME_BYTES for f in fs)
 
 
 def test_group_prompts_splits_on_gap():
@@ -44,8 +46,8 @@ def test_outbound_direction_streams_immediately(tmp_path):
     with wave.open(str(wav), "wb") as w:
         w.setnchannels(1)
         w.setsampwidth(2)
-        w.setframerate(16000)
-        w.writeframes(b"\x01\x00" * 3200)  # 0.2 s
+        w.setframerate(SAMPLE_RATE)
+        w.writeframes(b"\x01\x00" * (SAMPLE_RATE // 5))  # 0.2 s
     seen: dict = {"binary": 0, "meta": None, "session": None}
 
     async def media_handler(ws):
@@ -66,7 +68,7 @@ def test_outbound_direction_streams_immediately(tmp_path):
                     if msg["type"] == "session:new":
                         seen["session"] = msg
                         await ws.send(json.dumps({"type": "ack", "data": [
-                            {"verb": "listen", "url": f"ws://127.0.0.1:{mport}", "sampleRate": 16000}]}))
+                            {"verb": "listen", "url": f"ws://127.0.0.1:{mport}", "sampleRate": SAMPLE_RATE}]}))
 
             async with serve(app_handler, "127.0.0.1", 0, subprotocols=["ws.jambonz.org"]) as app_srv:
                 aport = app_srv.sockets[0].getsockname()[1]

@@ -11,7 +11,7 @@ import respx
 from fastapi.testclient import TestClient
 
 from voice_app.app import Deps, create_app
-from voice_app.audio import FRAME_BYTES, load_wav_16k
+from voice_app.audio import FRAME_BYTES, SAMPLE_RATE, load_wav
 from voice_app.config import Settings
 from voice_app.decide import DecideResult
 from voice_app.tts import MockTts
@@ -26,7 +26,7 @@ HEADERS = {"headers": {"X-Anchor-Id": IID, "X-Other": "t1"}}
 
 
 class ChangeDecide:
-    async def decide(self, pcm16k, state, questions):
+    async def decide(self, pcm, state, questions):
         qid = next(k for k, v in questions.items() if v["type"] == "choice")
         return DecideResult(ok=True, answers={
             qid: {"type": "choice", "choice": "change", "confidence": 0.95, "probabilities": {"change": 0.95}},
@@ -45,12 +45,12 @@ def make(tmp_path, enabled=True, max_wait=3600.0, unknown_wait=60.0, **extra):
 
 
 def drive_to_transfer(m):
-    m.send_text(json.dumps({"callSid": SID, "sampleRate": 16000}))
+    m.send_text(json.dumps({"callSid": SID, "sampleRate": SAMPLE_RATE}))
     for _ in range(20):
         m.receive_bytes()
     time.sleep(1.2)
-    pace(m, load_wav_16k(CLIPS / "confirm" / "yes-book-it.wav"))
-    pace(m, b"\x00" * 32000)
+    pace(m, load_wav(CLIPS / "confirm" / "yes-book-it.wav"))
+    pace(m, b"\x00" * (SAMPLE_RATE * 2))
 
 
 def wait_for(cond, secs=15.0):

@@ -4,6 +4,7 @@ import json
 import httpx
 import respx
 
+from voice_app.audio import SAMPLE_RATE
 from voice_app.decide import DecideClient
 
 URL = "http://engine:8088"
@@ -26,7 +27,7 @@ async def test_request_shape():
     body = json.loads(route.calls[0].request.content)
     assert body["profile"] == "p1" and body["state"] == "s1" and body["questions"] == Q
     assert body["audio"]["format"] == "pcm_s16le"
-    assert body["audio"]["sampleRate"] == 16000
+    assert body["audio"]["sampleRate"] == SAMPLE_RATE == 8000
     assert base64.b64decode(body["audio"]["data"]) == b"\x01\x02"
 
 

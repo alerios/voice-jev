@@ -3,28 +3,35 @@ from pathlib import Path
 import numpy as np
 
 from voice_app import audio
+from voice_app.audio import FRAME_BYTES, SAMPLE_RATE
 
 CLIP = Path(__file__).resolve().parents[2] / "data/clips/confirm/yes-book-it.wav"
 
 
-def test_frames_are_640_bytes_and_padded():
-    pcm = b"\x01\x00" * 500  # 1000 bytes -> 640 + 360
+def test_frames_are_320_bytes_and_padded():
+    pcm = b"\x01\x00" * 250  # 500 bytes -> 320 + 180
     out = list(audio.frames(pcm))
-    assert audio.FRAME_BYTES == 640
+    assert SAMPLE_RATE == 8000
+    assert FRAME_BYTES == 320
     assert len(out) == 2
-    assert all(len(f) == 640 for f in out)
-    assert out[1][:360] == pcm[640:]
-    assert out[1][360:] == b"\x00" * 280
+    assert all(len(f) == FRAME_BYTES for f in out)
+    assert out[1][:180] == pcm[FRAME_BYTES:]
+    assert out[1][180:] == b"\x00" * 140
 
 
-def test_resample_24k_to_16k_length():
+def test_resample_24k_to_8k_length():
     x = np.zeros(2400, dtype=np.int16)
-    assert len(audio.resample(x, 24000, 16000)) == 1600
+    assert len(audio.resample(x, 24000, SAMPLE_RATE)) == 800
 
 
-def test_load_clip_is_16k_mono():
-    pcm = audio.load_wav_16k(CLIP)
+def test_load_clip_is_8k_mono():
+    import wave
+
+    with wave.open(str(CLIP)) as w:
+        src_frames, src_rate = w.getnframes(), w.getframerate()
+    pcm = audio.load_wav(CLIP)
     assert len(pcm) > 0 and len(pcm) % 2 == 0
+    assert abs(len(pcm) // 2 - src_frames * SAMPLE_RATE / src_rate) <= 1  # resampled to SAMPLE_RATE
 
 
 def test_rms_dbfs():

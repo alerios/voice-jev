@@ -13,7 +13,7 @@ from fastapi.testclient import TestClient
 
 from test_app_protocol import CLIPS, FakeDecide, SID, new_session, pace, token_of
 from voice_app.app import Deps, create_app
-from voice_app.audio import FRAME_BYTES, load_wav_16k
+from voice_app.audio import FRAME_BYTES, SAMPLE_RATE, load_wav
 from voice_app.config import Settings
 from voice_app.decide import DecideClient
 from voice_app.metrics import Metrics
@@ -55,12 +55,12 @@ def run_booking_call(c):
     with c.websocket_connect("/app", subprotocols=["ws.jambonz.org"]) as ws:
         tok = token_of(new_session(ws))
         with c.websocket_connect(f"/media/{tok}") as m:
-            m.send_text(json.dumps({"callSid": SID, "sampleRate": 16000}))
+            m.send_text(json.dumps({"callSid": SID, "sampleRate": SAMPLE_RATE}))
             for _ in range(20):
                 m.receive_bytes()
             time.sleep(1.2)
-            pace(m, load_wav_16k(CLIPS / "confirm" / "yes-book-it.wav"))
-            pace(m, b"\x00" * 32000)
+            pace(m, load_wav(CLIPS / "confirm" / "yes-book-it.wav"))
+            pace(m, b"\x00" * (SAMPLE_RATE * 2))
             deadline = time.monotonic() + 15
             while time.monotonic() < deadline:
                 if m.receive()["type"] == "websocket.close":

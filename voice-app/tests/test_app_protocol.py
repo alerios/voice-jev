@@ -7,7 +7,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from voice_app.app import Deps, create_app
-from voice_app.audio import FRAME_BYTES, frames, load_wav_16k
+from voice_app.audio import FRAME_BYTES, SAMPLE_RATE, frames, load_wav
 from voice_app.config import Settings
 from voice_app.decide import DecideResult
 from voice_app.tts import MockTts
@@ -25,7 +25,7 @@ class FakeDecide:
         self.delay = delay
         self.requests = []
 
-    async def decide(self, pcm16k, state, questions):
+    async def decide(self, pcm, state, questions):
         import asyncio
 
         self.calls += 1
@@ -75,14 +75,14 @@ def test_healthz(tmp_path):
         assert c.get("/healthz").json() == {"status": "ok"}
 
 
-def test_session_new_acks_listen_16k(tmp_path):
+def test_session_new_acks_listen_8k(tmp_path):
     app, _ = make(tmp_path)
     with TestClient(app) as c, c.websocket_connect("/app") as ws:
         ack = new_session(ws)
         assert ack["type"] == "ack" and ack["msgid"] == "m1"
         a = ack["data"][0]
-        assert a["verb"] == "listen" and a["sampleRate"] == 16000 and a["mixType"] == "mono"
-        assert a["bidirectionalAudio"] == {"enabled": True, "streaming": True, "sampleRate": 16000, "maxBufferMs": 60000}
+        assert a["verb"] == "listen" and a["sampleRate"] == SAMPLE_RATE == 8000 and a["mixType"] == "mono"
+        assert a["bidirectionalAudio"] == {"enabled": True, "streaming": True, "sampleRate": SAMPLE_RATE, "maxBufferMs": 60000}
         assert a["vad"]["enabled"] is True
         assert a["passDtmf"] is True and a["actionHook"] == "voicejev"
         assert a["url"].startswith("ws://localhost:8100/media/") and len(token_of(ack)) >= 20
@@ -95,7 +95,7 @@ def test_full_call_confirm_only_books_and_closes(tmp_path):
             ack = new_session(ws)
             tok = token_of(ack)
             with c.websocket_connect(f"/media/{tok}") as m:
-                m.send_text(json.dumps({"callSid": SID, "sampleRate": 16000}))
+                m.send_text(json.dumps({"callSid": SID, "sampleRate": SAMPLE_RATE}))
                 first = m.receive_bytes()
                 assert len(first) == FRAME_BYTES
                 # drain the prompt (barge-in off in confirm node), then speak
@@ -105,8 +105,8 @@ def test_full_call_confirm_only_books_and_closes(tmp_path):
                     n += 1
                 # prompt playback must finish before capture is used (bargeIn False); wait it out
                 time.sleep(1.2)
-                pace(m, load_wav_16k(CLIPS / "confirm" / "yes-book-it.wav"))
-                pace(m, b"\x00" * 32000)
+                pace(m, load_wav(CLIPS / "confirm" / "yes-book-it.wav"))
+                pace(m, b"\x00" * (SAMPLE_RATE * 2))
                 # goodbye prompt then close 1000
                 code = None
                 deadline = time.monotonic() + 15
@@ -178,7 +178,7 @@ class BlockingDecide:
         self.completed = False
         self.release = None
 
-    async def decide(self, pcm16k, state, questions):
+    async def decide(self, pcm, state, questions):
         import asyncio
 
         self.calls += 1
@@ -201,10 +201,10 @@ def test_engine_drop_mid_turn_closes_log_media_closed(tmp_path):
                 m.send_text("{}")
                 m.receive_bytes()
                 time.sleep(1.2)
-                pace(m, load_wav_16k(CLIPS / "confirm" / "yes-book-it.wav"))
+                pace(m, load_wav(CLIPS / "confirm" / "yes-book-it.wav"))
                 deadline = time.monotonic() + 5
                 while decide.calls < 1 and time.monotonic() < deadline:
-                    pace(m, b"\x00" * 640)
+                    pace(m, b"\x00" * FRAME_BYTES)
                 assert decide.calls == 1  # the decide is in flight; now the engine drops the socket
             deadline = time.monotonic() + 3
             while c.app.state.registry.size() and time.monotonic() < deadline:
@@ -230,7 +230,7 @@ def test_two_concurrent_calls_both_book(tmp_path):
                 time.sleep(1.2)
                 import threading
 
-                pcm = load_wav_16k(CLIPS / "confirm" / "yes-book-it.wav") + b"\x00" * 32000
+                pcm = load_wav(CLIPS / "confirm" / "yes-book-it.wav") + b"\x00" * (SAMPLE_RATE * 2)
                 th = [threading.Thread(target=pace, args=(m, pcm)) for m in (m1, m2)]
                 [t.start() for t in th]
                 [t.join() for t in th]
@@ -444,10 +444,10 @@ def test_outbound_session_uses_outbound_dialogue(tmp_path):
     with TestClient(app) as c, c.websocket_connect("/app", subprotocols=["ws.jambonz.org"]) as ws:
         tok = token_of(new_session(ws, direction="outbound"))
         with c.websocket_connect(f"/media/{tok}") as m:
-            m.send_text(json.dumps({"callSid": SID, "sampleRate": 16000}))
+            m.send_text(json.dumps({"callSid": SID, "sampleRate": SAMPLE_RATE}))
             time.sleep(0.5)  # no prompt audio: the first node has nothing to say
-            pace(m, load_wav_16k(CLIPS / "confirm" / "yes-book-it.wav"))
-            pace(m, b"\x00" * 64000)  # who has endSilenceMs 1500
+            pace(m, load_wav(CLIPS / "confirm" / "yes-book-it.wav"))
+            pace(m, b"\x00" * (SAMPLE_RATE * 4))  # who has endSilenceMs 1500
             deadline = time.monotonic() + 10
             while time.monotonic() < deadline and not decide.requests:
                 msg = m.receive()

@@ -8,6 +8,7 @@ import numpy as np
 import pytest
 import respx
 
+from voice_app.audio import SAMPLE_RATE
 from voice_app.config import Settings
 from voice_app.tts import CachedTts, GeminiTts, MockTts, make_tts
 
@@ -36,11 +37,11 @@ async def test_gemini_request_shape():
 
 
 @respx.mock
-async def test_gemini_24k_is_resampled_to_16k():
+async def test_gemini_24k_is_resampled_to_8k():
     respx.post(URL).mock(return_value=_resp(b"\x00\x00" * 12000))  # 0.5 s @ 24k
     async with httpx.AsyncClient() as http:
         out = await GeminiTts(KEY, MODEL, http).synth("x", "Kore")
-    assert len(out) == 16000
+    assert len(out) == SAMPLE_RATE  # 0.5 s of s16le at SAMPLE_RATE
 
 
 async def test_cache_calls_inner_once():
@@ -71,7 +72,7 @@ async def test_key_not_in_logs(caplog):
 
 async def test_mock_tone_and_factory():
     pcm = await MockTts(ms_per_char=10).synth("abcde", "v")
-    assert len(pcm) == 16000 * 50 // 1000 * 2
+    assert len(pcm) == SAMPLE_RATE * 50 // 1000 * 2
     assert np.abs(np.frombuffer(pcm, "<i2")).max() > 0
     assert isinstance(make_tts(Settings(tts_provider="mock")), CachedTts)
 
@@ -95,7 +96,7 @@ async def test_odd_byte_pcm_is_trimmed():
     respx.post(URL).mock(return_value=_resp(b"\x00\x00" * 240 + b"\x01"))
     async with httpx.AsyncClient() as http:
         out = await GeminiTts(KEY, MODEL, http).synth("x", "Kore")
-    assert len(out) == 320
+    assert len(out) == 160  # 240 samples @24k = 10 ms = 80 samples @8k; the odd byte is dropped
 
 
 async def test_cache_concurrent_calls_inner_once():
@@ -175,7 +176,7 @@ CF_ACCT, CF_TOKEN, CF_MODEL = "acct123", "cf-sekret-token", "@cf/deepgram/aura-1
 CF_URL = f"https://api.cloudflare.com/client/v4/accounts/{CF_ACCT}/ai/run/{CF_MODEL}"
 
 
-def _wav(pcm: bytes, rate: int = 16000, bogus_sizes: bool = True) -> bytes:
+def _wav(pcm: bytes, rate: int = SAMPLE_RATE, bogus_sizes: bool = True) -> bytes:
     size = 0x7FFFFFFF if bogus_sizes else len(pcm)
     hdr = (b"RIFF" + struct.pack("<I", size) + b"WAVEfmt " + struct.pack("<IHHIIHH", 16, 1, 1, rate, rate * 2, 2, 16)
            + b"data" + struct.pack("<I", size))
@@ -191,7 +192,7 @@ async def test_cloudflare_request_shape():
     assert req.headers["authorization"] == f"Bearer {CF_TOKEN}"
     assert CF_TOKEN not in str(req.url)
     assert json.loads(req.content) == {"text": "hola", "speaker": "luna", "encoding": "linear16",
-                                       "container": "wav", "sample_rate": 16000}
+                                       "container": "wav", "sample_rate": 8000}
 
 
 @respx.mock
@@ -208,7 +209,7 @@ async def test_cloudflare_other_rate_resampled_and_odd_byte_trimmed():
     respx.post(CF_URL).mock(return_value=httpx.Response(200, content=_wav(b"\x00\x00" * 12000 + b"\x07", rate=24000)))
     async with httpx.AsyncClient() as http:
         out = await CloudflareTts(CF_ACCT, CF_TOKEN, CF_MODEL, http).synth("x", "asteria")
-    assert len(out) == 16000
+    assert len(out) == SAMPLE_RATE  # 0.5 s of s16le at SAMPLE_RATE
 
 
 @respx.mock
@@ -261,7 +262,7 @@ def test_cloudflare_settings_and_factory(monkeypatch):
     assert (g.tts_model, g.tts_voice) == ("gemini-2.5-flash-preview-tts", "Kore")
 
 
-def _fmt(fmt=1, ch=1, rate=16000, bits=16):
+def _fmt(fmt=1, ch=1, rate=SAMPLE_RATE, bits=16):
     return b"fmt " + struct.pack("<IHHIIHH", 16, fmt, ch, rate, rate * ch * bits // 8, ch * bits // 8, bits)
 
 

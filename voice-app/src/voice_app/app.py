@@ -19,7 +19,7 @@ import httpx
 from fastapi import FastAPI, Response, WebSocket
 from starlette.websockets import WebSocketDisconnect, WebSocketState
 
-from .audio import FRAME_BYTES
+from .audio import FRAME_BYTES, SAMPLE_RATE
 from .config import Settings
 from .decide import DecideClient
 from .metrics import Metrics
@@ -37,7 +37,7 @@ log = logging.getLogger("voice_app.app")
 MODEL = Path(__file__).resolve().parents[2] / "models" / "silero_vad.onnx"
 SUBPROTOCOL = "ws.jambonz.org"
 _DIALOGUE_NAME = re.compile(r"[A-Za-z0-9_]+")
-MAX_MEDIA_BYTES = 1 << 20  # a 20 ms frame is 640 bytes; an engine-VAD utterance (30 s max) is 960 KB
+MAX_MEDIA_BYTES = 1 << 20  # a 20 ms frame is 320 bytes; an engine-VAD utterance (30 s max) is 480 KB
 MAX_APP_TEXT = 256 * 1024
 TRANSFER_TIMEOUT_S = 5.0
 TRANSFER_ATTEMPTS = 3  # the first POST plus up to 2 retries, only after an ambiguous outcome
@@ -313,7 +313,7 @@ class CallContext:
             await self.engine.on_vad_event(ev)
 
     async def feed_media(self, data: bytes) -> None:
-        """Re-chunk to exact 640-byte frames; counts frames of any other size. With engine VAD a binary
+        """Re-chunk to exact FRAME_BYTES frames; counts frames of any other size. With engine VAD a binary
         message is an utterance: accepted only right after a speechEnd whose `bytes` equals its length."""
         if self.transferred:
             return  # transferred: the dialogue is over, just keep the stream open
@@ -538,9 +538,9 @@ def create_app(settings: Settings | None = None, deps: Deps | None = None) -> Fa
         return {
             "verb": "listen",
             "url": f"{settings.public_ws_base}/media/{token}",
-            "sampleRate": 16000,
+            "sampleRate": SAMPLE_RATE,
             "mixType": "mono",
-            "bidirectionalAudio": {"enabled": True, "streaming": True, "sampleRate": 16000, "maxBufferMs": 60000},
+            "bidirectionalAudio": {"enabled": True, "streaming": True, "sampleRate": SAMPLE_RATE, "maxBufferMs": 60000},
             "vad": vad,
             "passDtmf": True,
             "actionHook": "voicejev",

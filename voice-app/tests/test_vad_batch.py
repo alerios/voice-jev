@@ -5,7 +5,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from voice_app.audio import frames, load_wav_16k, to_int16
+from voice_app.audio import SAMPLE_RATE, frames, load_wav, to_int16
 from voice_app.metrics import Metrics
 from voice_app.vad import CHUNK, SileroVad, TurnDetector
 from voice_app.vad_batch import SlotReleased, VadBatcher
@@ -17,7 +17,7 @@ CLIPS = ["confirm/yes-book-it.wav", "amd/voicemail.wav", "amd/screener.wav"]
 
 
 def chunks_of(rel: str, limit: int | None = None) -> list[np.ndarray]:
-    x = to_int16(load_wav_16k(CLIPS_DIR / rel)).astype(np.float32) / 32768.0
+    x = to_int16(load_wav(CLIPS_DIR / rel)).astype(np.float32) / 32768.0
     out = [x[i : i + CHUNK] for i in range(0, x.size - CHUNK + 1, CHUNK)]
     return out[:limit] if limit else out
 
@@ -106,7 +106,7 @@ async def test_afeed_returns_empty_when_slot_released_mid_chunk(mb):
     b, _ = mb
     slot = b.slot()
     det = TurnDetector(slot)
-    pcm = load_wav_16k(CLIPS_DIR / CLIPS[0])
+    pcm = load_wav(CLIPS_DIR / CLIPS[0])
     fs = list(frames(pcm))
     for f in fs[:25]:
         await det.afeed(f)
@@ -185,7 +185,7 @@ async def test_second_pending_request_raises(mb):
 
 async def test_afeed_matches_feed_events(session, mb):
     b, _ = mb
-    pcm = load_wav_16k(CLIPS_DIR / CLIPS[0]) + b"\x00" * 32000
+    pcm = load_wav(CLIPS_DIR / CLIPS[0]) + b"\x00" * (SAMPLE_RATE * 2)
     ref = TurnDetector(SileroVad(session=session))
     exp = [e for f in frames(pcm) for e in ref.feed(f)]
     det = TurnDetector(b.slot())

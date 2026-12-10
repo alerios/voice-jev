@@ -11,10 +11,10 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from voice_app.audio import FRAME_BYTES, FRAME_MS, frames, load_wav_16k, rms_dbfs
+from voice_app.audio import FRAME_BYTES, FRAME_MS, SAMPLE_RATE, frames, load_wav, rms_dbfs
 from voice_app.decide import DecideResult
 from voice_app.tts import MockTts
-from voice_app.turns import Decision, Listen, Pacer, Turn, TurnEnded, TurnEngine
+from voice_app.turns import BYTES_PER_MS, Decision, Listen, Pacer, Turn, TurnEnded, TurnEngine
 from voice_app.vad import SileroVad, TurnDetector
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -28,16 +28,16 @@ DTMF = {"1": ["slot", "a"], "2": ["slot", "b"]}
 
 
 def speech() -> bytes:
-    return load_wav_16k(CLIPS / "confirm" / "yes-book-it.wav")
+    return load_wav(CLIPS / "confirm" / "yes-book-it.wav")
 
 
 def click() -> bytes:
-    t = np.arange(1600) / 16000  # 100 ms, below minSpeechMs
+    t = np.arange(SAMPLE_RATE // 10) / SAMPLE_RATE  # 100 ms, below minSpeechMs
     return (0.8 * 32767 * np.sin(2 * np.pi * 1000 * t)).astype("<i2").tobytes()
 
 
 def silence(ms: int) -> bytes:
-    return b"\x00" * (16 * 2 * ms)
+    return b"\x00" * (BYTES_PER_MS * ms)
 
 
 class FakeMedia:
@@ -59,8 +59,8 @@ class FakeDecide:
         self.calls: list[tuple[float, bytes, str, dict]] = []
         self.cancelled = False
 
-    async def decide(self, pcm16k, state, questions):
-        self.calls.append((time.monotonic(), pcm16k, state, questions))
+    async def decide(self, pcm, state, questions):
+        self.calls.append((time.monotonic(), pcm, state, questions))
         try:
             if self.gate is not None:
                 await self.gate.wait()
@@ -124,7 +124,7 @@ async def test_pacer_never_more_than_200ms_ahead():
         sent.append(time.monotonic())
 
     pacer = Pacer(send, lead_ms=200)
-    pcm = b"\x01\x00" * 16000 * 2  # 2 s
+    pcm = b"\x01\x00" * SAMPLE_RATE * 2  # 2 s
     t0 = time.monotonic()
     pacer.play(pcm)
     await pacer.drained()
@@ -152,7 +152,10 @@ async def test_bargein_kills_audio_and_keeps_onset(h):
     k = max(i for (t, i) in h.fed if t <= kill_at)
     assert kill_at - h.fed[k][0] < 0.020
     onset = next(i for i, f in enumerate(frames(stream)) if rms_dbfs(f) > -40)
-    assert 250 <= (k - onset) * FRAME_MS <= 250 + 32 + 2 * FRAME_MS + 100  # 250 ms + VAD lag (+ quiet-onset margin)
+    # 250 ms of VAD speech + VAD lag. The reference onset is the first frame above -40 dBFS; at 8 kHz Silero v5 flags
+    # the quiet attack up to ~2 frames earlier than that (measured: kill 240 ms after the reference), so the lower
+    # bound is 250 ms minus 2 frames of quiet-onset margin (was exactly 250 at 16 kHz).
+    assert 250 - 2 * FRAME_MS <= (k - onset) * FRAME_MS <= 250 + 32 + 2 * FRAME_MS + 100
     # nothing is sent after kill_audio, and the prompt did not play to the end
     assert all(t <= kill_at for t, _ in h.media.sent)
     prompt_ms = len("Please choose one of the available options for your visit.") * 60
@@ -197,7 +200,7 @@ async def test_window_mode_captures_fixed_window(h):
     await h.feed(silence(200) + speech() + silence(1000))
     await h.wait_result()
     clip = h.decide.calls[0][1]
-    assert abs(len(clip) / 32 - 3000) <= 40  # clip is windowMs, with the 300 ms pre-roll inside it
+    assert abs(len(clip) / BYTES_PER_MS - 3000) <= 40  # clip is windowMs, with the 300 ms pre-roll inside it
 
 
 async def test_dtmf_short_circuits_during_prompt(h):
@@ -310,7 +313,7 @@ async def test_close_leaves_no_tasks_and_reports_nothing():
 
 
 class RaisingDecide(FakeDecide):
-    async def decide(self, pcm16k, state, questions):
+    async def decide(self, pcm, state, questions):
         raise RuntimeError("boom")
 
 
@@ -443,7 +446,7 @@ async def feed_fast(h, pcm: bytes, stop_on_result: bool = True) -> int | None:
 
 
 async def test_silence_mode_waits_through_short_pauses(h):
-    pcm = load_wav_16k(CLIPS / "amd" / "voicemail.wav")
+    pcm = load_wav(CLIPS / "amd" / "voicemail.wav")
     ref = TurnDetector(SileroVad(MODEL))
     for f in frames(pcm):
         ref.feed(f)
@@ -503,7 +506,7 @@ async def test_silence_wall_clock_backstop_without_frames(h):
 # ---- per-turn endSilenceMs -------------------------------------------------------------------
 
 async def _person_decisions(h, **kw):
-    pcm = load_wav_16k(CLIPS / "amd" / "person.wav")
+    pcm = load_wav(CLIPS / "amd" / "person.wav")
     await h.engine.start(utterance_turn([], **kw))
     await asyncio.sleep(0.05)
     for f in frames(pcm + silence(2500)):
@@ -548,7 +551,7 @@ async def test_silence_path_ignores_stale_run_after_afeed_await(h):
         await asyncio.sleep(0.01)
     assert run is not None and run.listen_t0 is not None
     h.engine._det.vad = GatedVad()
-    fs = list(frames(b"\x00" * 2 * 16000))
+    fs = list(frames(b"\x00" * 2 * SAMPLE_RATE))
     t = asyncio.ensure_future(_feed_n(h, fs, 26))  # the 26th frame completes a chunk, whose probability then waits on the gate
     await asyncio.sleep(0.05)
     run.finalized = True  # a result / barge-in lands while the chunk is in flight
