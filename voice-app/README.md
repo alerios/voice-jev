@@ -45,7 +45,7 @@ with no decisions),
 `PUBLIC_WS_BASE`, `CALLS_DIR` (per-call JSON logs, default `calls/`, gitignored), `TTS_TIMEOUT_S` (TTS HTTP timeout,
 default 8). The app also closes with 1009 any media frame over 1 MiB or /app message over 256 KiB; keep
 `--ws-max-size 1048576` (1 MiB) on uvicorn so oversized frames are rejected before buffering. With engine VAD each
-utterance arrives as one binary message (32 KB per second of audio, up to 960 KB for 30 s), so a smaller limit
+utterance arrives as one binary message (16 KB per second of audio, up to 480 KB for 30 s), so a smaller limit
 (for example 64 KiB) closes the call on any answer longer than about 2 s. `python -m voice_app.serve` sets 1 MiB itself.
 
 Load readiness:
@@ -75,6 +75,17 @@ Load readiness:
   more than 40 ms late), `voiceapp_tts_warm_done`. Labels are enums only (unknown values become `other`).
 - The call log has `first_prompt_ms` (media socket connect to the first audio frame sent) and `engineCallId` (the
   engine's `session:new` `data.call_id`, empty if absent).
+
+### Audio rate: 8 kHz end to end
+
+voice-app works at 8 kHz mono L16 (`voice_app.audio.SAMPLE_RATE = 8000`, a module constant, not a setting). Phone audio is
+8 kHz, so the `listen` verb asks the media engine for `sampleRate: 8000` (and `bidirectionalAudio.sampleRate: 8000`) and
+no frame is resampled on the way in or out. A frame is 20 ms = 320 bytes; a second of audio is 16 KB. Silero VAD runs
+natively at 8 kHz (256-sample chunks of 32 ms, 32-sample context, `sr` 8000), both in the engine and in voice-app's
+Python fallback. TTS output is brought to 8 kHz once per synthesis: Cloudflare Aura is asked for `sample_rate` 8000,
+Gemini's 24 kHz output is resampled, the mock generates 8 kHz. Clips go to the Decision Engine as `sampleRate: 8000`;
+the engine upsamples them to 16 kHz once, before any vendor sees them. This needs a media engine that accepts engine VAD
+at 8 kHz.
 
 ### Engine VAD and playout
 
@@ -176,7 +187,7 @@ TTS providers:
 - `cloudflare`: Workers AI Deepgram Aura. Env `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN` (Authorization header only).
   `TTS_MODEL` defaults to `@cf/deepgram/aura-1`, `TTS_VOICE` is the Aura `speaker` (`asteria` default, `luna`, ...). When the
   provider is cloudflare and `TTS_VOICE` is unset or the Gemini default `Kore`, `asteria` is used (`Kore` is never sent).
-  Request: `{"text","speaker","encoding":"linear16","container":"wav","sample_rate":16000}`; the response is a WAV with
+  Request: `{"text","speaker","encoding":"linear16","container":"wav","sample_rate":8000}`; the response is a WAV with
   streaming-style (bogus) size fields, parsed without a decoder. Observed live: about 0.5-0.9 s for 30-55 characters.
   Quota: the Workers AI free allocation is 10,000 neurons/day; per-request neuron cost unknown (one observation: 16.36
   neurons for a 12-character request, header `cf-ai-neurons`). Aura input limit is about 2000 characters; longer text yields

@@ -9,8 +9,8 @@ import onnxruntime as ort
 
 from .audio import FRAME_BYTES, FRAME_MS, SAMPLE_RATE, to_int16
 
-CHUNK = 512  # samples per VAD step at 16 kHz
-CONTEXT = 64  # Silero v5 needs the previous 64 samples prepended (as in the official OnnxWrapper)
+CHUNK = SAMPLE_RATE * 32 // 1000  # 256 samples per VAD step at 8 kHz (Silero v5 8 kHz window), 32 ms
+CONTEXT = CHUNK // 8  # 32: Silero v5 needs the previous 32 samples prepended at 8 kHz (as in the official OnnxWrapper)
 CHUNK_MS = CHUNK * 1000 / SAMPLE_RATE  # 32 ms
 
 

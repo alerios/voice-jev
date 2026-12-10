@@ -1,4 +1,4 @@
-"""TTS clients: Gemini, Cloudflare Workers AI (Deepgram Aura), a mock tone generator, and a (voice, text) cache. Output is 16 kHz s16le mono."""
+"""TTS clients: Gemini, Cloudflare Workers AI (Deepgram Aura), a mock tone generator, and a (voice, text) cache. Output is s16le mono at SAMPLE_RATE (8 kHz)."""
 from __future__ import annotations
 
 import asyncio
@@ -10,12 +10,12 @@ from typing import Protocol
 import httpx
 import numpy as np
 
-from voice_app.audio import resample, to_int16
+from voice_app.audio import SAMPLE_RATE, resample, to_int16
 from voice_app.config import CLOUDFLARE_DEFAULT_VOICE, Settings
 
 log = logging.getLogger(__name__)
 BASE = "https://generativelanguage.googleapis.com/v1beta/models"
-OUT_RATE = 16000
+OUT_RATE = SAMPLE_RATE
 GEMINI_RATE = 24000
 
 

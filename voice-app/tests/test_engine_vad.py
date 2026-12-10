@@ -8,6 +8,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from voice_app.app import CallContext, CallRegistry, Deps, create_app
+from voice_app.audio import FRAME_BYTES, SAMPLE_RATE
 from voice_app.config import Settings
 from voice_app.decide import DecideResult
 from voice_app.metrics import Metrics
@@ -15,7 +16,7 @@ from voice_app.tts import MockTts
 from voice_app.turns import Decision, Listen, Turn, TurnEngine
 
 Q = {"slot": {"type": "choice", "instructions": "which", "options": {"a": "A", "b": "B"}}}
-CLIP = b"\x01\x00" * 16000  # 1 s
+CLIP = b"\x01\x00" * SAMPLE_RATE  # 1 s
 
 
 class FakeMedia:
@@ -37,8 +38,8 @@ class FakeDecide:
     def __init__(self):
         self.calls: list[bytes] = []
 
-    async def decide(self, pcm16k, state, questions):
-        self.calls.append(pcm16k)
+    async def decide(self, pcm, state, questions):
+        self.calls.append(pcm)
         return DecideResult(ok=True, answers={"slot": {"choice": "a"}}, latency_ms=5, est_usd=0.0)
 
 
@@ -267,7 +268,7 @@ def _ctx(metrics=None):
 
 async def test_unexpected_binary_counted_bad_frame():
     ctx, got = _ctx()
-    await ctx.feed_media(b"\x00" * 640)  # no speechEnd before it
+    await ctx.feed_media(b"\x00" * FRAME_BYTES)  # no speechEnd before it
     assert ctx.bad_frames == 1 and got == []
     await ctx.on_vad_event({"event": "vad", "type": "speechEnd", "bytes": 100})
     await ctx.feed_media(b"\x00" * 99)  # wrong length
@@ -311,7 +312,7 @@ def test_listen_verb_asks_for_vad_and_buffer(tmp_path):
     app, _ = make_app(tmp_path)
     with TestClient(app) as c, c.websocket_connect("/app") as ws:
         a = _open(c, ws)
-        assert a["bidirectionalAudio"] == {"enabled": True, "streaming": True, "sampleRate": 16000,
+        assert a["bidirectionalAudio"] == {"enabled": True, "streaming": True, "sampleRate": SAMPLE_RATE,
                                            "maxBufferMs": 60000}
         assert a["vad"] == {"enabled": True, "progressMs": 64}  # R2: no trailingMs unless VAD_TRAILING_MS is set
     app, _ = make_app(tmp_path, vad_trailing_ms=400, engine_vad_progress_ms=96)
@@ -324,9 +325,9 @@ def test_capabilities_false_uses_python_vad(tmp_path):
     with TestClient(app) as c, c.websocket_connect("/app") as ws:
         tok = _open(c, ws)["url"].rsplit("/media/", 1)[1]
         with c.websocket_connect(f"/media/{tok}") as m:
-            m.send_text(json.dumps({"callSid": "c1", "sampleRate": 16000, "capabilities": {"vad": False, "marks": False}}))
+            m.send_text(json.dumps({"callSid": "c1", "sampleRate": SAMPLE_RATE, "capabilities": {"vad": False, "marks": False}}))
             first = first_audio(m)  # the prompt is paced out: the Python path (Pacer) is in use
-            assert len(first) == 640
+            assert len(first) == FRAME_BYTES
             ctx = app.state.registry.get("c1")
             assert ctx.engine_vad is False and ctx.engine.engine_vad is False
             assert "voiceapp_engine_vad_calls_total 0" in app.state.metrics.render()
@@ -337,7 +338,7 @@ def test_capabilities_true_selects_engine_vad_and_accepts_1mib(tmp_path):
     with TestClient(app) as c, c.websocket_connect("/app") as ws:
         tok = _open(c, ws)["url"].rsplit("/media/", 1)[1]
         with c.websocket_connect(f"/media/{tok}") as m:
-            m.send_text(json.dumps({"callSid": "c1", "sampleRate": 16000,
+            m.send_text(json.dumps({"callSid": "c1", "sampleRate": SAMPLE_RATE,
                                     "capabilities": {"vad": True, "marks": True, "maxBufferMs": 60000}}))
             first_audio(m)  # prompt audio (marks offered: sent whole, engine-paced)
             ctx = app.state.registry.get("c1")
@@ -445,7 +446,7 @@ def test_engine_vad_call_releases_python_vad_slot(tmp_path):
         tok = _open(c, ws)["url"].rsplit("/media/", 1)[1]
         assert app.state.vad_batcher.live_slots == 1  # allocated at session:new (capabilities unknown yet)
         with c.websocket_connect(f"/media/{tok}") as m:
-            m.send_text(json.dumps({"callSid": "c1", "sampleRate": 16000, "capabilities": {"vad": True}}))
+            m.send_text(json.dumps({"callSid": "c1", "sampleRate": SAMPLE_RATE, "capabilities": {"vad": True}}))
             first_audio(m)
             assert app.state.vad_batcher.live_slots == 0
             assert app.state.registry.get("c1").vad_slot is None
@@ -456,6 +457,6 @@ def test_python_vad_call_keeps_its_slot(tmp_path):
     with TestClient(app) as c, c.websocket_connect("/app") as ws:
         tok = _open(c, ws)["url"].rsplit("/media/", 1)[1]
         with c.websocket_connect(f"/media/{tok}") as m:
-            m.send_text(json.dumps({"callSid": "c1", "sampleRate": 16000, "capabilities": {"vad": False}}))
+            m.send_text(json.dumps({"callSid": "c1", "sampleRate": SAMPLE_RATE, "capabilities": {"vad": False}}))
             first_audio(m)
             assert app.state.vad_batcher.live_slots == 1

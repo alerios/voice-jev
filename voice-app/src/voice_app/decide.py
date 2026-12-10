@@ -8,6 +8,8 @@ from dataclasses import dataclass, field
 
 import httpx
 
+from .audio import SAMPLE_RATE
+
 log = logging.getLogger(__name__)
 
 
@@ -38,14 +40,14 @@ class DecideClient:
             self._sem, self._sem_loop = asyncio.Semaphore(self.max_inflight), loop
         return self._sem
 
-    async def decide(self, pcm16k: bytes, state: str, questions: dict) -> DecideResult:
+    async def decide(self, pcm: bytes, state: str, questions: dict) -> DecideResult:
         body = {
             "profile": self.profile,
             "state": state,
             "audio": {
                 "format": "pcm_s16le",
-                "sampleRate": 16000,
-                "data": base64.b64encode(pcm16k).decode("ascii"),
+                "sampleRate": SAMPLE_RATE,
+                "data": base64.b64encode(pcm).decode("ascii"),
             },
             "questions": questions,
         }

@@ -10,14 +10,14 @@ from typing import Any, Literal, Protocol
 
 from pydantic import BaseModel, Field
 
-from .audio import FRAME_BYTES, FRAME_MS, frames
+from .audio import FRAME_BYTES, FRAME_MS, SAMPLE_RATE, frames
 from .decide import DecideResult
 from .playout import PlayoutClock
 from .vad import SpeechContinues, SpeechEnd, SpeechStart, TurnDetector
 
 log = logging.getLogger(__name__)
 
-BYTES_PER_MS = FRAME_BYTES // FRAME_MS  # 32
+BYTES_PER_MS = FRAME_BYTES // FRAME_MS  # 16
 
 
 class Action(BaseModel):
@@ -202,7 +202,7 @@ class EnginePlayout:
 
     CHUNK = 262144
 
-    BYTES_PER_S = 32000  # 16 kHz mono L16
+    BYTES_PER_S = SAMPLE_RATE * 2  # 8 kHz mono L16 = 16000
 
     def __init__(self, send_audio: Callable[[bytes], Awaitable[None]],
                  send_text: Callable[[dict], Awaitable[None]],

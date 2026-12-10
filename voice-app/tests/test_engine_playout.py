@@ -7,6 +7,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from voice_app.app import Deps, create_app
+from voice_app.audio import FRAME_BYTES, SAMPLE_RATE
 from voice_app.config import Settings
 from voice_app.decide import DecideResult
 from voice_app.tts import MockTts
@@ -48,7 +49,7 @@ async def test_play_sends_chunks_then_mark(ep):
     assert [len(a) for a in ep.wire.audio] == [262144, 262144, 100]
     assert ep.wire.texts == [{"type": "mark", "name": "p1"}]
     assert ep.wire.order == ["a", "a", "a", "t"]
-    ep.play(b"\x01" * 640)
+    ep.play(b"\x01" * FRAME_BYTES)
     await settle()
     assert ep.wire.texts[-1] == {"type": "mark", "name": "p2"}
 
@@ -58,7 +59,7 @@ async def test_drained_returns_at_once_when_idle(ep):
 
 
 async def test_drained_waits_for_played(ep):
-    ep.play(b"\x01" * 640)
+    ep.play(b"\x01" * FRAME_BYTES)
     t = asyncio.ensure_future(ep.drained())
     await settle()
     assert not t.done()
@@ -67,7 +68,7 @@ async def test_drained_waits_for_played(ep):
 
 
 async def test_kill_resolves_on_cleared(ep):
-    ep.play(b"\x01" * 640)
+    ep.play(b"\x01" * FRAME_BYTES)
     await settle()
     ep.stop()
     t = asyncio.ensure_future(ep.drained())
@@ -78,8 +79,8 @@ async def test_kill_resolves_on_cleared(ep):
 
 
 async def test_drained_resolves_on_stream_close(ep):
-    ep.play(b"\x01" * 640)
-    ep.play(b"\x01" * 640)
+    ep.play(b"\x01" * FRAME_BYTES)
+    ep.play(b"\x01" * FRAME_BYTES)
     t = asyncio.ensure_future(ep.drained())
     await settle()
     assert not t.done()
@@ -88,8 +89,8 @@ async def test_drained_resolves_on_stream_close(ep):
 
 
 async def test_two_prompts_wait_for_last_mark(ep):
-    ep.play(b"\x01" * 640)
-    ep.play(b"\x01" * 640)
+    ep.play(b"\x01" * FRAME_BYTES)
+    ep.play(b"\x01" * FRAME_BYTES)
     t = asyncio.ensure_future(ep.drained())
     await settle()
     ep.on_mark("p1", "played")
@@ -110,7 +111,7 @@ async def test_send_failure_resolves_drained():
 
     w = Wire()
     p = EnginePlayout(bad, w.send_text)
-    p.play(b"\x01" * 640)
+    p.play(b"\x01" * FRAME_BYTES)
     await asyncio.wait_for(p.drained(), 0.5)
     await p.aclose()
 
@@ -127,10 +128,10 @@ async def test_drained_times_out_when_mark_never_answered():
 
 
 async def test_late_cleared_for_old_mark_does_not_resolve_new_prompt(ep):
-    ep.play(b"\x01" * 640)
+    ep.play(b"\x01" * FRAME_BYTES)
     await settle()
     ep.stop()
-    ep.play(b"\x01" * 640)
+    ep.play(b"\x01" * FRAME_BYTES)
     await settle()
     t = asyncio.ensure_future(ep.drained())
     ep.on_mark("p1", "cleared")
@@ -161,7 +162,7 @@ async def test_more_than_32_prompts_does_not_hang():
 
 
 class FakeDecide:
-    async def decide(self, pcm16k, state, questions):
+    async def decide(self, pcm, state, questions):
         return DecideResult(ok=True, answers={}, latency_ms=1, est_usd=0.0)
 
 
@@ -186,8 +187,8 @@ def test_capabilities_marks_false_uses_pacer(tmp_path):
     app = _app(tmp_path)
     with TestClient(app) as c, c.websocket_connect("/app") as ws:
         with c.websocket_connect(f"/media/{_tok(ws)}") as m:
-            m.send_text(json.dumps({"callSid": "c1", "sampleRate": 16000, "capabilities": {"vad": True, "marks": False}}))
-            assert len(_first_binary(m)) == 640  # paced 20 ms frames
+            m.send_text(json.dumps({"callSid": "c1", "sampleRate": SAMPLE_RATE, "capabilities": {"vad": True, "marks": False}}))
+            assert len(_first_binary(m)) == FRAME_BYTES  # paced 20 ms frames
             assert not isinstance(app.state.registry.get("c1").engine._pacer, EnginePlayout)
 
 
@@ -195,8 +196,8 @@ def test_capabilities_marks_true_sends_whole_prompt_then_mark(tmp_path):
     app = _app(tmp_path)
     with TestClient(app) as c, c.websocket_connect("/app") as ws:
         with c.websocket_connect(f"/media/{_tok(ws)}") as m:
-            m.send_text(json.dumps({"callSid": "c1", "sampleRate": 16000, "capabilities": {"vad": True, "marks": True}}))
-            assert len(_first_binary(m)) > 640  # not 20 ms frames
+            m.send_text(json.dumps({"callSid": "c1", "sampleRate": SAMPLE_RATE, "capabilities": {"vad": True, "marks": True}}))
+            assert len(_first_binary(m)) > FRAME_BYTES  # not 20 ms frames
             mark = json.loads(m.receive_text())
             assert mark["type"] == "mark" and mark["name"].startswith("p")
             ctx = app.state.registry.get("c1")

@@ -1,13 +1,13 @@
 import asyncio
 import time
 
-from voice_app.audio import FRAME_BYTES, FRAME_MS
+from voice_app.audio import FRAME_BYTES, FRAME_MS, SAMPLE_RATE
 from voice_app.playout import PlayoutClock
 from voice_app.turns import Pacer
 
 
 def pcm_ms(ms: int) -> bytes:
-    return b"\x01\x00" * (16 * ms)
+    return b"\x01\x00" * (SAMPLE_RATE * ms // 1000)
 
 
 def _clock_tasks() -> int:

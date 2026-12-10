@@ -179,10 +179,10 @@ sequenceDiagram
   participant V as Decision model
   participant T as TTS
   C->>B: speech (RTP)
-  B->>R: audio (WebSocket, 16 kHz)
+  B->>R: audio (WebSocket, 8 kHz L16, no resampling)
   R->>R: VAD detects end of turn
   R->>E: POST /v1/decide (clip + questions for this turn)
-  E->>V: vendor request (16 kHz WAV)
+  E->>V: vendor request (8 kHz clip upsampled to 16 kHz WAV)
   V-->>E: probabilities
   E-->>R: normalised answers
   R->>R: thresholds → branch
