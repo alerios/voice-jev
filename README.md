@@ -12,7 +12,7 @@
   <img alt="FastAPI" src="https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white">
   <img alt="uv" src="https://img.shields.io/badge/uv-managed-de5fe9?logo=uv&logoColor=white">
   <img alt="7 decision providers" src="https://img.shields.io/badge/decision%20providers-7-b4531a">
-  <a href="https://alerios.github.io/media-engine/demo/"><img alt="Phone-call demo" src="https://img.shields.io/badge/demo-phone%20calls-0b7285"></a>
+  <a href="https://alerios.github.io/rust-media-engine/demo/"><img alt="Phone-call demo" src="https://img.shields.io/badge/demo-phone%20calls-0b7285"></a>
 </p>
 
 <p align="center">
@@ -21,7 +21,7 @@
   <a href="#phone-calls">Phone calls</a> ·
   <a href="#architecture">Architecture</a> ·
   <a href="#quick-start">Quick start</a> ·
-  <a href="https://github.com/alerios/media-engine">media-engine</a>
+  <a href="https://github.com/alerios/rust-media-engine">media-engine</a>
 </p>
 
 ---
@@ -50,7 +50,7 @@ asks the decision model a few closed questions and branches on the answer.
 | [Smoke benchmark](docs/bench/) | **Done:** 7 models (9 setups) × 6 phone clips (below). Full bench (calibration, coverage, cost per provider) planned |
 | [Disposable AWS GPU](infra/aws-gpu/) | **Working.** Self-hosts Decibel, Clef-omni, AudioJev or Qwen-Audio-3.1-Jev on one GPU with three automatic off-switches |
 | [voice-app](voice-app/) | **Working.** The call app: speaks media-engine's call-app API, detects turns with Silero VAD, handles barge-in, plays TTS prompts (Gemini or Cloudflare), runs scripted dialogues and writes a log per call |
-| Phone calls end to end | **Working** with [media-engine](https://github.com/alerios/media-engine): three recorded calls with a real Gemini decision and Cloudflare TTS ([demo](https://alerios.github.io/media-engine/demo/)) |
+| Phone calls end to end | **Working** with [media-engine](https://github.com/alerios/rust-media-engine): three recorded calls with a real Gemini decision and Cloudflare TTS ([demo](https://alerios.github.io/rust-media-engine/demo/)) |
 
 ## Results: accuracy vs speed
 
@@ -103,8 +103,8 @@ Full video: [docs/demo/voice-jev-demo.mp4](docs/demo/voice-jev-demo.mp4). Re-rec
 
 ## Phone calls
 
-voice-app answers real SIP calls through [media-engine](https://github.com/alerios/media-engine), an open-source SIP
-media server in Rust. The [phone-call demo](https://alerios.github.io/media-engine/demo/) has three recorded calls to the
+voice-app answers real SIP calls through [media-engine](https://github.com/alerios/rust-media-engine), an open-source SIP
+media server in Rust. The [phone-call demo](https://alerios.github.io/rust-media-engine/demo/) has three recorded calls to the
 booking assistant: each caller hears *"So Friday at 2pm. Shall I book it?"*, Gemini decides from the audio, and the call
 is booked or transferred to a person. It shows the call videos, stereo audio, decision probabilities and SIP ladders.
 
@@ -118,9 +118,9 @@ stand-in playing a recorded clip; the decision and the bot's voice are real vend
 
 | “Yes, book it” → booked | Angry, wants a human → transfer | “Friday is no good…” → transfer |
 |---|---|---|
-| [![yes-book-it: decision yes p=0.91, booked](docs/demo/call-frames/yes-book-it.jpg)](https://alerios.github.io/media-engine/demo/media/demo_yes-book-it.mp4) | [![angry-wants-human: transferred to a person](docs/demo/call-frames/angry-wants-human.jpg)](https://alerios.github.io/media-engine/demo/media/demo_angry-wants-human.mp4) | [![different-day: wants another day, transferred](docs/demo/call-frames/different-day.jpg)](https://alerios.github.io/media-engine/demo/media/demo_different-day.mp4) |
+| [![yes-book-it: decision yes p=0.91, booked](docs/demo/call-frames/yes-book-it.jpg)](https://alerios.github.io/rust-media-engine/demo/media/demo_yes-book-it.mp4) | [![angry-wants-human: transferred to a person](docs/demo/call-frames/angry-wants-human.jpg)](https://alerios.github.io/rust-media-engine/demo/media/demo_angry-wants-human.mp4) | [![different-day: wants another day, transferred](docs/demo/call-frames/different-day.jpg)](https://alerios.github.io/rust-media-engine/demo/media/demo_different-day.mp4) |
 
-All three back to back: [demo_all_calls.mp4](https://alerios.github.io/media-engine/demo/media/demo_all_calls.mp4) (43 s).
+All three back to back: [demo_all_calls.mp4](https://alerios.github.io/rust-media-engine/demo/media/demo_all_calls.mp4) (43 s).
 
 **Outbound: answering-machine detection** (Gemini decision; media-engine places the call with `POST /v1/calls`)
 
@@ -129,11 +129,11 @@ as long as the line would be (the solid orange blocks). The called party is a SI
 
 | Person → booked | Voicemail → message left | Voicemail after a ringtone → message left | Call screener → screened |
 |---|---|---|---|
-| [![person_yes: who=person p=0.93, then yes p=0.99, booked](docs/demo/call-frames/amd_person_yes.jpg)](https://alerios.github.io/media-engine/demo/media/demo_amd_person_yes.mp4) | [![voicemail: who=machine p=0.82, voicemail left](docs/demo/call-frames/amd_voicemail.jpg)](https://alerios.github.io/media-engine/demo/media/demo_amd_voicemail.mp4) | [![voicemail after ringtone: who=machine p=0.79](docs/demo/call-frames/amd_voicemail-after-ringtone.jpg)](https://alerios.github.io/media-engine/demo/media/demo_amd_voicemail-after-ringtone.mp4) | [![screener: who=screener p=0.97, then 0.86, screened](docs/demo/call-frames/amd_screener.jpg)](https://alerios.github.io/media-engine/demo/media/demo_amd_screener.mp4) |
+| [![person_yes: who=person p=0.93, then yes p=0.99, booked](docs/demo/call-frames/amd_person_yes.jpg)](https://alerios.github.io/rust-media-engine/demo/media/demo_amd_person_yes.mp4) | [![voicemail: who=machine p=0.82, voicemail left](docs/demo/call-frames/amd_voicemail.jpg)](https://alerios.github.io/rust-media-engine/demo/media/demo_amd_voicemail.mp4) | [![voicemail after ringtone: who=machine p=0.79](docs/demo/call-frames/amd_voicemail-after-ringtone.jpg)](https://alerios.github.io/rust-media-engine/demo/media/demo_amd_voicemail-after-ringtone.mp4) | [![screener: who=screener p=0.97, then 0.86, screened](docs/demo/call-frames/amd_screener.jpg)](https://alerios.github.io/rust-media-engine/demo/media/demo_amd_screener.mp4) |
 | who = person 0.93, then confirm = yes 0.99 | who = machine 0.82 | who = machine 0.79 | who = screener 0.97, again 0.86 after the bot names itself |
 
-All four back to back: [demo_amd_all_calls.mp4](https://alerios.github.io/media-engine/demo/media/demo_amd_all_calls.mp4) (75 s). The load results for the same
-dialogue (2,000 concurrent calls on one engine server) are on the [demo page](https://alerios.github.io/media-engine/demo/#scale).
+All four back to back: [demo_amd_all_calls.mp4](https://alerios.github.io/rust-media-engine/demo/media/demo_amd_all_calls.mp4) (75 s). The load results for the same
+dialogue (2,000 concurrent calls on one engine server) are on the [demo page](https://alerios.github.io/rust-media-engine/demo/#scale).
 
 ## Architecture
 
@@ -156,7 +156,7 @@ flowchart LR
 
 Inside voice-app and the Decision Engine. Dashed blocks are outside voice-jev; the moving lines show which way each flow goes.
 The self-hosted GPU side is drawn in [infra/aws-gpu](infra/aws-gpu/README.md). Both diagrams come from
-media-engine's [`docs/assets/isometric/diagrams.py`](https://github.com/alerios/media-engine/blob/main/docs/assets/isometric/diagrams.py).
+media-engine's [`docs/assets/isometric/diagrams.py`](https://github.com/alerios/rust-media-engine/blob/main/docs/assets/isometric/diagrams.py).
 
 - **Decision Engine** (Python, FastAPI). The only component that knows any vendor. One endpoint for every consumer, profiles to switch vendors, shared type emulation and normalisation. See [engine/README.md](engine/README.md).
 - **voice-app** (Python). The call app, in place of a speech-to-speech model. See [voice-app/README.md](voice-app/README.md):
@@ -165,7 +165,7 @@ media-engine's [`docs/assets/isometric/diagrams.py`](https://github.com/alerios/
   - applies thresholds to the probabilities and chooses the next prompt;
   - plays prompts through the external TTS and stops them when the caller barges in;
   - writes a log for every call.
-- **media-engine** ([separate repo](https://github.com/alerios/media-engine), Rust). Answers the SIP call and streams its audio to voice-app.
+- **media-engine** ([separate repo](https://github.com/alerios/rust-media-engine), Rust). Answers the SIP call and streams its audio to voice-app.
 - **Bench** (smoke test done, full bench planned). Runs the same question sets voice-app sends against every provider. It reports accuracy, coverage at a target precision, calibration, latency and cost.
 
 ### One listening turn
