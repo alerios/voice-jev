@@ -1,0 +1,354 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-622 -454 1722 1490" width="1722" height="1490" role="img" aria-label="decision server on AWS"><style>.flow{stroke-dasharray:7 7;animation:flow linear infinite}@keyframes flow{to{stroke-dashoffset:-14}}@media (prefers-reduced-motion:reduce){.flow{animation:none}}</style><defs><filter id="aw-blur" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="5"/></filter><linearGradient id="aw-sheen" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".28"/><stop offset=".55" stop-color="#fff" stop-opacity="0"/></linearGradient><radialGradient id="aw-bg" cx="50%" cy="45%" r="75%"><stop offset="0" stop-color="hsl(226,45%,13%)"/><stop offset="1" stop-color="hsl(230,50%,5%)"/></radialGradient><marker id="aw-ah0" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="hsl(0,95%,70%)"/></marker><marker id="aw-ah38" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="hsl(38,95%,70%)"/></marker><marker id="aw-ah50" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="hsl(50,95%,70%)"/></marker><marker id="aw-ah140" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="hsl(140,95%,70%)"/></marker><marker id="aw-ah205" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="hsl(205,95%,70%)"/></marker><marker id="aw-ah285" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="hsl(285,95%,70%)"/></marker></defs><rect x="-622" y="-454" width="1722" height="1490" fill="url(#aw-bg)"/><text x="-594.0" y="-411.6" font-family="'Space Grotesk','Inter',system-ui,sans-serif" font-size="26" font-weight="700" fill="#eef3ff">decision server on AWS</text><text x="-594.0" y="-391.6" font-family="'JetBrains Mono','DejaVu Sans Mono',monospace" font-size="12" fill="hsl(215,30%,66%)">self-hosted Clef-omni behind the Decision Engine · one server process per GPU</text><rect x="-594.0" y="-381.6" width="76.2" height="20" rx="10" fill="hsl(285,40%,14%)" stroke="hsl(285,80%,60%)" stroke-width=".8"/><circle cx="-583.0" cy="-371.6" r="4.5" fill="hsl(285,70%,60%)"/><text x="-573.0" y="-367.6" font-family="'JetBrains Mono','DejaVu Sans Mono',monospace" font-size="11" fill="hsl(285,60%,84%)">app box</text><rect x="-509.8" y="-381.6" width="102.6" height="20" rx="10" fill="hsl(140,40%,14%)" stroke="hsl(140,80%,60%)" stroke-width=".8"/><circle cx="-498.8" cy="-371.6" r="4.5" fill="hsl(140,70%,60%)"/><text x="-488.8" y="-367.6" font-family="'JetBrains Mono','DejaVu Sans Mono',monospace" font-size="11" fill="hsl(140,60%,84%)">GPU servers</text><rect x="-399.2" y="-381.6" width="109.2" height="20" rx="10" fill="hsl(0,40%,14%)" stroke="hsl(0,80%,60%)" stroke-width=".8"/><circle cx="-388.2" cy="-371.6" r="4.5" fill="hsl(0,70%,60%)"/><text x="-378.2" y="-367.6" font-family="'JetBrains Mono','DejaVu Sans Mono',monospace" font-size="11" fill="hsl(0,60%,84%)">off-switches</text><rect x="-282.0" y="-381.6" width="129.0" height="20" rx="10" fill="hsl(205,40%,14%)" stroke="hsl(205,80%,60%)" stroke-width=".8"/><circle cx="-271.0" cy="-371.6" r="4.5" fill="hsl(205,70%,60%)"/><text x="-261.0" y="-367.6" font-family="'JetBrains Mono','DejaVu Sans Mono',monospace" font-size="11" fill="hsl(205,60%,84%)">access &amp; egress</text><rect x="-145.0" y="-381.6" width="188.4" height="20" rx="10" fill="hsl(220,40%,14%)" stroke="hsl(220,80%,60%)" stroke-width=".8"/><circle cx="-134.0" cy="-371.6" r="4.5" fill="hsl(220,70%,60%)"/><text x="-124.0" y="-367.6" font-family="'JetBrains Mono','DejaVu Sans Mono',monospace" font-size="11" fill="hsl(220,60%,84%)">outside the VPC (dashed)</text><g class="plat">
+<polygon points="0.0,-9.6 893.7,506.4 311.8,842.4 -582.0,326.4" fill="#000" opacity=".45" filter="url(#aw-blur)"/>
+<polygon points="-582.0,312.0 311.8,828.0 311.8,813.6 -582.0,297.6" fill="hsl(205,30%,13%)"/>
+<polygon points="893.7,492.0 311.8,828.0 311.8,813.6 893.7,477.6" fill="hsl(205,30%,9%)"/>
+<polygon points="0.0,-38.4 893.7,477.6 311.8,813.6 -582.0,297.6" fill="hsl(205,32%,15%)"/>
+<line x1="20.8" y1="-26.4" x2="-561.2" y2="309.6" stroke="hsl(205,40%,21%)" stroke-width=".6"/>
+<line x1="41.6" y1="-14.4" x2="-540.4" y2="321.6" stroke="hsl(205,40%,21%)" stroke-width=".6"/>
+<line x1="62.4" y1="-2.4" x2="-519.6" y2="333.6" stroke="hsl(205,40%,21%)" stroke-width=".6"/>
+<line x1="83.1" y1="9.6" x2="-498.8" y2="345.6" stroke="hsl(205,40%,21%)" stroke-width=".6"/>
+<line x1="103.9" y1="21.6" x2="-478.0" y2="357.6" stroke="hsl(205,40%,21%)" stroke-width=".6"/>
+<line x1="124.7" y1="33.6" x2="-457.3" y2="369.6" stroke="hsl(205,40%,21%)" stroke-width=".6"/>
+<line x1="145.5" y1="45.6" x2="-436.5" y2="381.6" stroke="hsl(205,40%,21%)" stroke-width=".6"/>
+<line x1="166.3" y1="57.6" x2="-415.7" y2="393.6" stroke="hsl(205,40%,21%)" stroke-width=".6"/>
+<line x1="187.1" y1="69.6" x2="-394.9" y2="405.6" stroke="hsl(205,40%,21%)" stroke-width=".6"/>
+<line x1="207.8" y1="81.6" x2="-374.1" y2="417.6" stroke="hsl(205,40%,21%)" stroke-width=".6"/>
+<line x1="228.6" y1="93.6" x2="-353.3" y2="429.6" stroke="hsl(205,40%,21%)" stroke-width=".6"/>
+<line x1="249.4" y1="105.6" x2="-332.6" y2="441.6" stroke="hsl(205,40%,21%)" stroke-width=".6"/>
+<line x1="270.2" y1="117.6" x2="-311.8" y2="453.6" stroke="hsl(205,40%,21%)" stroke-width=".6"/>
+<line x1="291.0" y1="129.6" x2="-291.0" y2="465.6" stroke="hsl(205,40%,21%)" stroke-width=".6"/>
+<line x1="311.8" y1="141.6" x2="-270.2" y2="477.6" stroke="hsl(205,40%,21%)" stroke-width=".6"/>
+<line x1="332.6" y1="153.6" x2="-249.4" y2="489.6" stroke="hsl(205,40%,21%)" stroke-width=".6"/>
+<line x1="353.3" y1="165.6" x2="-228.6" y2="501.6" stroke="hsl(205,40%,21%)" stroke-width=".6"/>
+<line x1="374.1" y1="177.6" x2="-207.8" y2="513.6" stroke="hsl(205,40%,21%)" stroke-width=".6"/>
+<line x1="394.9" y1="189.6" x2="-187.1" y2="525.6" stroke="hsl(205,40%,21%)" stroke-width=".6"/>
+<line x1="415.7" y1="201.6" x2="-166.3" y2="537.6" stroke="hsl(205,40%,21%)" stroke-width=".6"/>
+<line x1="436.5" y1="213.6" x2="-145.5" y2="549.6" stroke="hsl(205,40%,21%)" stroke-width=".6"/>
+<line x1="457.3" y1="225.6" x2="-124.7" y2="561.6" stroke="hsl(205,40%,21%)" stroke-width=".6"/>
+<line x1="478.0" y1="237.6" x2="-103.9" y2="573.6" stroke="hsl(205,40%,21%)" stroke-width=".6"/>
+<line x1="498.8" y1="249.6" x2="-83.1" y2="585.6" stroke="hsl(205,40%,21%)" stroke-width=".6"/>
+<line x1="519.6" y1="261.6" x2="-62.4" y2="597.6" stroke="hsl(205,40%,21%)" stroke-width=".6"/>
+<line x1="540.4" y1="273.6" x2="-41.6" y2="609.6" stroke="hsl(205,40%,21%)" stroke-width=".6"/>
+<line x1="561.2" y1="285.6" x2="-20.8" y2="621.6" stroke="hsl(205,40%,21%)" stroke-width=".6"/>
+<line x1="582.0" y1="297.6" x2="0.0" y2="633.6" stroke="hsl(205,40%,21%)" stroke-width=".6"/>
+<line x1="602.8" y1="309.6" x2="20.8" y2="645.6" stroke="hsl(205,40%,21%)" stroke-width=".6"/>
+<line x1="623.5" y1="321.6" x2="41.6" y2="657.6" stroke="hsl(205,40%,21%)" stroke-width=".6"/>
+<line x1="644.3" y1="333.6" x2="62.4" y2="669.6" stroke="hsl(205,40%,21%)" stroke-width=".6"/>
+<line x1="665.1" y1="345.6" x2="83.1" y2="681.6" stroke="hsl(205,40%,21%)" stroke-width=".6"/>
+<line x1="685.9" y1="357.6" x2="103.9" y2="693.6" stroke="hsl(205,40%,21%)" stroke-width=".6"/>
+<line x1="706.7" y1="369.6" x2="124.7" y2="705.6" stroke="hsl(205,40%,21%)" stroke-width=".6"/>
+<line x1="727.5" y1="381.6" x2="145.5" y2="717.6" stroke="hsl(205,40%,21%)" stroke-width=".6"/>
+<line x1="748.2" y1="393.6" x2="166.3" y2="729.6" stroke="hsl(205,40%,21%)" stroke-width=".6"/>
+<line x1="769.0" y1="405.6" x2="187.1" y2="741.6" stroke="hsl(205,40%,21%)" stroke-width=".6"/>
+<line x1="789.8" y1="417.6" x2="207.8" y2="753.6" stroke="hsl(205,40%,21%)" stroke-width=".6"/>
+<line x1="810.6" y1="429.6" x2="228.6" y2="765.6" stroke="hsl(205,40%,21%)" stroke-width=".6"/>
+<line x1="831.4" y1="441.6" x2="249.4" y2="777.6" stroke="hsl(205,40%,21%)" stroke-width=".6"/>
+<line x1="852.2" y1="453.6" x2="270.2" y2="789.6" stroke="hsl(205,40%,21%)" stroke-width=".6"/>
+<line x1="873.0" y1="465.6" x2="291.0" y2="801.6" stroke="hsl(205,40%,21%)" stroke-width=".6"/>
+<line x1="-20.8" y1="-26.4" x2="873.0" y2="489.6" stroke="hsl(205,40%,21%)" stroke-width=".6"/>
+<line x1="-41.6" y1="-14.4" x2="852.2" y2="501.6" stroke="hsl(205,40%,21%)" stroke-width=".6"/>
+<line x1="-62.4" y1="-2.4" x2="831.4" y2="513.6" stroke="hsl(205,40%,21%)" stroke-width=".6"/>
+<line x1="-83.1" y1="9.6" x2="810.6" y2="525.6" stroke="hsl(205,40%,21%)" stroke-width=".6"/>
+<line x1="-103.9" y1="21.6" x2="789.8" y2="537.6" stroke="hsl(205,40%,21%)" stroke-width=".6"/>
+<line x1="-124.7" y1="33.6" x2="769.0" y2="549.6" stroke="hsl(205,40%,21%)" stroke-width=".6"/>
+<line x1="-145.5" y1="45.6" x2="748.2" y2="561.6" stroke="hsl(205,40%,21%)" stroke-width=".6"/>
+<line x1="-166.3" y1="57.6" x2="727.5" y2="573.6" stroke="hsl(205,40%,21%)" stroke-width=".6"/>
+<line x1="-187.1" y1="69.6" x2="706.7" y2="585.6" stroke="hsl(205,40%,21%)" stroke-width=".6"/>
+<line x1="-207.8" y1="81.6" x2="685.9" y2="597.6" stroke="hsl(205,40%,21%)" stroke-width=".6"/>
+<line x1="-228.6" y1="93.6" x2="665.1" y2="609.6" stroke="hsl(205,40%,21%)" stroke-width=".6"/>
+<line x1="-249.4" y1="105.6" x2="644.3" y2="621.6" stroke="hsl(205,40%,21%)" stroke-width=".6"/>
+<line x1="-270.2" y1="117.6" x2="623.5" y2="633.6" stroke="hsl(205,40%,21%)" stroke-width=".6"/>
+<line x1="-291.0" y1="129.6" x2="602.8" y2="645.6" stroke="hsl(205,40%,21%)" stroke-width=".6"/>
+<line x1="-311.8" y1="141.6" x2="582.0" y2="657.6" stroke="hsl(205,40%,21%)" stroke-width=".6"/>
+<line x1="-332.6" y1="153.6" x2="561.2" y2="669.6" stroke="hsl(205,40%,21%)" stroke-width=".6"/>
+<line x1="-353.3" y1="165.6" x2="540.4" y2="681.6" stroke="hsl(205,40%,21%)" stroke-width=".6"/>
+<line x1="-374.1" y1="177.6" x2="519.6" y2="693.6" stroke="hsl(205,40%,21%)" stroke-width=".6"/>
+<line x1="-394.9" y1="189.6" x2="498.8" y2="705.6" stroke="hsl(205,40%,21%)" stroke-width=".6"/>
+<line x1="-415.7" y1="201.6" x2="478.0" y2="717.6" stroke="hsl(205,40%,21%)" stroke-width=".6"/>
+<line x1="-436.5" y1="213.6" x2="457.3" y2="729.6" stroke="hsl(205,40%,21%)" stroke-width=".6"/>
+<line x1="-457.3" y1="225.6" x2="436.5" y2="741.6" stroke="hsl(205,40%,21%)" stroke-width=".6"/>
+<line x1="-478.0" y1="237.6" x2="415.7" y2="753.6" stroke="hsl(205,40%,21%)" stroke-width=".6"/>
+<line x1="-498.8" y1="249.6" x2="394.9" y2="765.6" stroke="hsl(205,40%,21%)" stroke-width=".6"/>
+<line x1="-519.6" y1="261.6" x2="374.1" y2="777.6" stroke="hsl(205,40%,21%)" stroke-width=".6"/>
+<line x1="-540.4" y1="273.6" x2="353.3" y2="789.6" stroke="hsl(205,40%,21%)" stroke-width=".6"/>
+<line x1="-561.2" y1="285.6" x2="332.6" y2="801.6" stroke="hsl(205,40%,21%)" stroke-width=".6"/>
+<polygon points="0.0,-38.4 893.7,477.6 311.8,813.6 -582.0,297.6" fill="none" stroke="hsl(205,90%,62%)" stroke-width="1.4" stroke-opacity=".9"/>
+<polygon points="-582.0,312.0 311.8,828.0 311.8,813.6 -582.0,297.6" fill="none" stroke="hsl(205,90%,62%)" stroke-width=".8" stroke-opacity=".5"/>
+<polygon points="893.7,492.0 311.8,828.0 311.8,813.6 893.7,477.6" fill="none" stroke="hsl(205,90%,62%)" stroke-width=".8" stroke-opacity=".5"/>
+<text transform="matrix(0.8660,0.5,0,1,-571.6,303.6)" y="10.1" font-family="'JetBrains Mono','DejaVu Sans Mono',monospace" font-size="7.9" font-weight="700" letter-spacing="1.5" fill="hsl(205,90%,72%)">VPC · PRIVATE SUBNETS · ONE SELF-REFERENCING SG · NO INBOUND</text>
+<text transform="matrix(0.8660,-0.5,0,1,883.3,483.6)" y="10.1" font-family="'JetBrains Mono','DejaVu Sans Mono',monospace" font-size="6.7" letter-spacing="1" fill="hsl(205,60%,60%)">US-WEST-2 · ONE AZ</text>
+</g><g class="plat">
+<polygon points="-124.7,110.4 124.7,254.4 -270.2,482.4 -519.6,338.4" fill="#000" opacity=".45" filter="url(#aw-blur)"/>
+<polygon points="-519.6,309.6 -270.2,453.6 -270.2,436.8 -519.6,292.8" fill="hsl(285,30%,13%)"/>
+<polygon points="124.7,225.6 -270.2,453.6 -270.2,436.8 124.7,208.8" fill="hsl(285,30%,9%)"/>
+<polygon points="-124.7,64.8 124.7,208.8 -270.2,436.8 -519.6,292.8" fill="hsl(285,32%,15%)"/>
+<polygon points="-124.7,64.8 124.7,208.8 -270.2,436.8 -519.6,292.8" fill="none" stroke="hsl(285,90%,62%)" stroke-width="1.4" stroke-opacity=".9"/>
+<polygon points="-519.6,309.6 -270.2,453.6 -270.2,436.8 -519.6,292.8" fill="none" stroke="hsl(285,90%,62%)" stroke-width=".8" stroke-opacity=".5"/>
+<polygon points="124.7,225.6 -270.2,453.6 -270.2,436.8 124.7,208.8" fill="none" stroke="hsl(285,90%,62%)" stroke-width=".8" stroke-opacity=".5"/>
+<text transform="matrix(0.8660,0.5,0,1,-509.2,298.8)" y="11.7" font-family="'JetBrains Mono','DejaVu Sans Mono',monospace" font-size="9.2" font-weight="700" letter-spacing="1.5" fill="hsl(285,90%,72%)">c7i APP BOX</text>
+</g><g class="plat">
+<polygon points="270.2,242.4 748.2,518.4 270.2,794.4 -207.8,518.4" fill="#000" opacity=".45" filter="url(#aw-blur)"/>
+<polygon points="-207.8,489.6 270.2,765.6 270.2,748.8 -207.8,472.8" fill="hsl(140,30%,13%)"/>
+<polygon points="748.2,489.6 270.2,765.6 270.2,748.8 748.2,472.8" fill="hsl(140,30%,9%)"/>
+<polygon points="270.2,196.8 748.2,472.8 270.2,748.8 -207.8,472.8" fill="hsl(140,32%,15%)"/>
+<polygon points="270.2,196.8 748.2,472.8 270.2,748.8 -207.8,472.8" fill="none" stroke="hsl(140,90%,62%)" stroke-width="1.4" stroke-opacity=".9"/>
+<polygon points="-207.8,489.6 270.2,765.6 270.2,748.8 -207.8,472.8" fill="none" stroke="hsl(140,90%,62%)" stroke-width=".8" stroke-opacity=".5"/>
+<polygon points="748.2,489.6 270.2,765.6 270.2,748.8 748.2,472.8" fill="none" stroke="hsl(140,90%,62%)" stroke-width=".8" stroke-opacity=".5"/>
+<text transform="matrix(0.8660,0.5,0,1,-197.5,478.8)" y="11.7" font-family="'JetBrains Mono','DejaVu Sans Mono',monospace" font-size="9.2" font-weight="700" letter-spacing="1.5" fill="hsl(140,90%,72%)">g7e.48xlarge · 8 × RTX PRO 6000 96 GB</text>
+</g><g class="ext">
+<polygon points="-415.7,-39.6 -249.4,56.4 -342.9,110.4 -509.2,14.4" fill="#000" opacity=".5" filter="url(#aw-blur)"/>
+<polygon points="-509.2,6.0 -342.9,102.0 -342.9,39.6 -509.2,-56.4" fill="hsl(195,18%,17%)"/>
+<polygon points="-249.4,48.0 -342.9,102.0 -342.9,39.6 -249.4,-14.4" fill="hsl(195,18%,12%)"/>
+<polygon points="-415.7,-110.4 -249.4,-14.4 -342.9,39.6 -509.2,-56.4" fill="hsl(195,18%,24%)"/>
+<polygon points="-415.7,-110.4 -249.4,-14.4 -342.9,39.6 -509.2,-56.4" fill="none" stroke="hsl(195,70%,66%)" stroke-width="1.3" stroke-linejoin="round" stroke-dasharray="5 4"/>
+<polygon points="-509.2,6.0 -342.9,102.0 -342.9,39.6 -509.2,-56.4" fill="none" stroke="hsl(195,70%,66%)" stroke-width="0.9" stroke-linejoin="round" stroke-dasharray="5 4"/>
+<polygon points="-249.4,48.0 -342.9,102.0 -342.9,39.6 -249.4,-14.4" fill="none" stroke="hsl(195,70%,66%)" stroke-width="0.9" stroke-linejoin="round" stroke-dasharray="5 4"/>
+<g transform="matrix(0.8660,0.5,-0.8660,0.5,-415.7,-110.4)">
+<text x="11" y="29.5" font-family="'Space Grotesk','Inter',system-ui,sans-serif" font-size="15.5" font-weight="700" fill="hsl(195,40%,92%)">media-engine</text>
+<text x="11" y="51.0" font-family="'JetBrains Mono','DejaVu Sans Mono',monospace" font-size="11.0" fill="hsl(195,30%,74%)">c7i.8xlarge</text>
+</g>
+</g><g class="ext">
+<polygon points="-62.4,-243.6 103.9,-147.6 -20.8,-75.6 -187.1,-171.6" fill="#000" opacity=".5" filter="url(#aw-blur)"/>
+<polygon points="-187.1,-180.0 -20.8,-84.0 -20.8,-141.6 -187.1,-237.6" fill="hsl(205,18%,17%)"/>
+<polygon points="103.9,-156.0 -20.8,-84.0 -20.8,-141.6 103.9,-213.6" fill="hsl(205,18%,12%)"/>
+<polygon points="-62.4,-309.6 103.9,-213.6 -20.8,-141.6 -187.1,-237.6" fill="hsl(205,18%,24%)"/>
+<polygon points="-62.4,-309.6 103.9,-213.6 -20.8,-141.6 -187.1,-237.6" fill="none" stroke="hsl(205,70%,66%)" stroke-width="1.3" stroke-linejoin="round" stroke-dasharray="5 4"/>
+<polygon points="-187.1,-180.0 -20.8,-84.0 -20.8,-141.6 -187.1,-237.6" fill="none" stroke="hsl(205,70%,66%)" stroke-width="0.9" stroke-linejoin="round" stroke-dasharray="5 4"/>
+<polygon points="103.9,-156.0 -20.8,-84.0 -20.8,-141.6 103.9,-213.6" fill="none" stroke="hsl(205,70%,66%)" stroke-width="0.9" stroke-linejoin="round" stroke-dasharray="5 4"/>
+<g transform="matrix(0.8660,0.5,-0.8660,0.5,-62.4,-309.6)">
+<text x="11" y="29.5" font-family="'Space Grotesk','Inter',system-ui,sans-serif" font-size="15.5" font-weight="700" fill="hsl(205,40%,92%)">Operator laptop</text>
+<text x="11" y="51.0" font-family="'JetBrains Mono','DejaVu Sans Mono',monospace" font-size="11.0" fill="hsl(205,30%,74%)">aws ssm start-session</text>
+</g>
+</g><g class="ext">
+<polygon points="685.9,116.4 852.2,212.4 727.5,284.4 561.2,188.4" fill="#000" opacity=".5" filter="url(#aw-blur)"/>
+<polygon points="561.2,180.0 727.5,276.0 727.5,218.4 561.2,122.4" fill="hsl(0,18%,17%)"/>
+<polygon points="852.2,204.0 727.5,276.0 727.5,218.4 852.2,146.4" fill="hsl(0,18%,12%)"/>
+<polygon points="685.9,50.4 852.2,146.4 727.5,218.4 561.2,122.4" fill="hsl(0,18%,24%)"/>
+<polygon points="685.9,50.4 852.2,146.4 727.5,218.4 561.2,122.4" fill="none" stroke="hsl(0,70%,66%)" stroke-width="1.3" stroke-linejoin="round" stroke-dasharray="5 4"/>
+<polygon points="561.2,180.0 727.5,276.0 727.5,218.4 561.2,122.4" fill="none" stroke="hsl(0,70%,66%)" stroke-width="0.9" stroke-linejoin="round" stroke-dasharray="5 4"/>
+<polygon points="852.2,204.0 727.5,276.0 727.5,218.4 852.2,146.4" fill="none" stroke="hsl(0,70%,66%)" stroke-width="0.9" stroke-linejoin="round" stroke-dasharray="5 4"/>
+<g transform="matrix(0.8660,0.5,-0.8660,0.5,685.9,50.4)">
+<text x="11" y="29.5" font-family="'Space Grotesk','Inter',system-ui,sans-serif" font-size="15.5" font-weight="700" fill="hsl(0,40%,92%)">CloudWatch alarm</text>
+<text x="11" y="51.0" font-family="'JetBrains Mono','DejaVu Sans Mono',monospace" font-size="11.0" fill="hsl(0,30%,74%)">idle 45 min (&lt; 2% CPU)</text>
+</g>
+</g><path d="M 509.2 135.6 L 415.7 189.6 L 322.2 243.6" fill="none" stroke="hsl(205,95%,66%)" stroke-opacity=".2" stroke-width="7" stroke-linecap="round"/><path d="M 509.2 135.6 L 415.7 189.6 L 322.2 243.6" fill="none" stroke="hsl(205,95%,66%)" stroke-width="2" class="flow" style="animation-duration:1.1s" marker-mid="url(#aw-ah205)"/><path d="M 478.0 765.6 L 426.1 735.6 L 374.1 705.6" fill="none" stroke="hsl(205,95%,66%)" stroke-opacity=".2" stroke-width="7" stroke-linecap="round"/><path d="M 478.0 765.6 L 426.1 735.6 L 374.1 705.6" fill="none" stroke="hsl(205,95%,66%)" stroke-width="2" class="flow" style="animation-duration:1.1s" marker-mid="url(#aw-ah205)"/><g class="blk">
+<polygon points="259.8,247.2 342.9,295.2 259.8,343.2 176.7,295.2" fill="#000" opacity=".5" filter="url(#aw-blur)"/>
+<polygon points="176.7,286.8 259.8,334.8 259.8,282.0 176.7,234.0" fill="hsl(140,55%,38%)"/>
+<polygon points="342.9,286.8 259.8,334.8 259.8,282.0 342.9,234.0" fill="hsl(140,55%,27%)"/>
+<polygon points="259.8,186.0 342.9,234.0 259.8,282.0 176.7,234.0" fill="hsl(140,70%,60%)"/>
+<polygon points="259.8,186.0 342.9,234.0 259.8,282.0 176.7,234.0" fill="url(#aw-sheen)"/>
+<polygon points="259.8,186.0 342.9,234.0 259.8,282.0 176.7,234.0" fill="none" stroke="hsl(140,95%,80%)" stroke-width="1.3" stroke-linejoin="round" />
+<polygon points="176.7,286.8 259.8,334.8 259.8,282.0 176.7,234.0" fill="none" stroke="hsl(140,95%,80%)" stroke-width="0.9" stroke-linejoin="round" />
+<polygon points="342.9,286.8 259.8,334.8 259.8,282.0 342.9,234.0" fill="none" stroke="hsl(140,95%,80%)" stroke-width="0.9" stroke-linejoin="round" />
+<g transform="matrix(0.8660,0.5,-0.8660,0.5,259.8,186.0)">
+<text x="11" y="29.5" font-family="'Space Grotesk','Inter',system-ui,sans-serif" font-size="15.5" font-weight="700" fill="hsl(228,45%,9%)">GPU 0</text>
+<text x="11" y="47.3" font-family="'JetBrains Mono','DejaVu Sans Mono',monospace" font-size="7.3" fill="hsl(228,35%,17%)">clef_server :8000</text>
+<text x="11" y="60.6" font-family="'JetBrains Mono','DejaVu Sans Mono',monospace" font-size="8.8" fill="hsl(228,35%,17%)">Clef-omni bf16</text>
+<text x="11" y="73.9" font-family="'JetBrains Mono','DejaVu Sans Mono',monospace" font-size="8.8" fill="hsl(228,35%,17%)">lock · ~165 ms</text>
+</g>
+<text transform="matrix(0.8660,0.5,0,1,183.9,238.2)" y="30.2" font-family="'JetBrains Mono','DejaVu Sans Mono',monospace" font-size="10.5" font-weight="600" letter-spacing="1" fill="hsl(140,90%,86%)">CUDA 0</text>
+</g><g class="ext">
+<polygon points="893.7,236.4 1060.0,332.4 935.3,404.4 769.0,308.4" fill="#000" opacity=".5" filter="url(#aw-blur)"/>
+<polygon points="769.0,300.0 935.3,396.0 935.3,338.4 769.0,242.4" fill="hsl(0,18%,17%)"/>
+<polygon points="1060.0,324.0 935.3,396.0 935.3,338.4 1060.0,266.4" fill="hsl(0,18%,12%)"/>
+<polygon points="893.7,170.4 1060.0,266.4 935.3,338.4 769.0,242.4" fill="hsl(0,18%,24%)"/>
+<polygon points="893.7,170.4 1060.0,266.4 935.3,338.4 769.0,242.4" fill="none" stroke="hsl(0,70%,66%)" stroke-width="1.3" stroke-linejoin="round" stroke-dasharray="5 4"/>
+<polygon points="769.0,300.0 935.3,396.0 935.3,338.4 769.0,242.4" fill="none" stroke="hsl(0,70%,66%)" stroke-width="0.9" stroke-linejoin="round" stroke-dasharray="5 4"/>
+<polygon points="1060.0,324.0 935.3,396.0 935.3,338.4 1060.0,266.4" fill="none" stroke="hsl(0,70%,66%)" stroke-width="0.9" stroke-linejoin="round" stroke-dasharray="5 4"/>
+<g transform="matrix(0.8660,0.5,-0.8660,0.5,893.7,170.4)">
+<text x="11" y="29.5" font-family="'Space Grotesk','Inter',system-ui,sans-serif" font-size="15.5" font-weight="700" fill="hsl(0,40%,92%)">EventBridge rule</text>
+<text x="11" y="51.0" font-family="'JetBrains Mono','DejaVu Sans Mono',monospace" font-size="11.0" fill="hsl(0,30%,74%)">24 h backstop reaper</text>
+</g>
+</g><g class="ext">
+<polygon points="561.2,740.4 727.5,836.4 561.2,932.4 394.9,836.4" fill="#000" opacity=".5" filter="url(#aw-blur)"/>
+<polygon points="394.9,828.0 561.2,924.0 561.2,861.6 394.9,765.6" fill="hsl(205,18%,17%)"/>
+<polygon points="727.5,828.0 561.2,924.0 561.2,861.6 727.5,765.6" fill="hsl(205,18%,12%)"/>
+<polygon points="561.2,669.6 727.5,765.6 561.2,861.6 394.9,765.6" fill="hsl(205,18%,24%)"/>
+<polygon points="561.2,669.6 727.5,765.6 561.2,861.6 394.9,765.6" fill="none" stroke="hsl(205,70%,66%)" stroke-width="1.3" stroke-linejoin="round" stroke-dasharray="5 4"/>
+<polygon points="394.9,828.0 561.2,924.0 561.2,861.6 394.9,765.6" fill="none" stroke="hsl(205,70%,66%)" stroke-width="0.9" stroke-linejoin="round" stroke-dasharray="5 4"/>
+<polygon points="727.5,828.0 561.2,924.0 561.2,861.6 727.5,765.6" fill="none" stroke="hsl(205,70%,66%)" stroke-width="0.9" stroke-linejoin="round" stroke-dasharray="5 4"/>
+<g transform="matrix(0.8660,0.5,-0.8660,0.5,561.2,669.6)">
+<text x="11" y="29.5" font-family="'Space Grotesk','Inter',system-ui,sans-serif" font-size="15.5" font-weight="700" fill="hsl(205,40%,92%)">Hugging Face</text>
+<text x="11" y="51.0" font-family="'JetBrains Mono','DejaVu Sans Mono',monospace" font-size="11.0" fill="hsl(205,30%,74%)">Clef-omni weights</text>
+</g>
+</g><path d="M -296.2 43.8 L -233.8 79.8 L -171.5 115.8" fill="none" stroke="hsl(285,95%,66%)" stroke-opacity=".2" stroke-width="7" stroke-linecap="round"/><path d="M -296.2 43.8 L -233.8 79.8 L -171.5 115.8" fill="none" stroke="hsl(285,95%,66%)" stroke-width="2" class="flow" style="animation-duration:1.1s" marker-mid="url(#aw-ah285)"/><path d="M 41.6 -134.4 L 275.4 0.6 L 509.2 135.6" fill="none" stroke="hsl(205,95%,66%)" stroke-opacity=".2" stroke-width="7" stroke-linecap="round"/><path d="M 41.6 -134.4 L 275.4 0.6 L 509.2 135.6" fill="none" stroke="hsl(205,95%,66%)" stroke-width="2" class="flow" style="animation-duration:1.1s" marker-mid="url(#aw-ah205)"/><path d="M 644.3 213.6 L 550.8 267.6 L 457.3 321.6" fill="none" stroke="hsl(0,95%,66%)" stroke-opacity=".2" stroke-width="7" stroke-linecap="round"/><path d="M 644.3 213.6 L 550.8 267.6 L 457.3 321.6" fill="none" stroke="hsl(0,95%,66%)" stroke-width="2" class="flow" style="animation-duration:1.1s" marker-mid="url(#aw-ah0)"/><g class="blk">
+<polygon points="-124.7,97.2 83.1,217.2 -10.4,271.2 -218.2,151.2" fill="#000" opacity=".5" filter="url(#aw-blur)"/>
+<polygon points="-218.2,142.8 -10.4,262.8 -10.4,231.6 -218.2,111.6" fill="hsl(285,55%,38%)"/>
+<polygon points="83.1,208.8 -10.4,262.8 -10.4,231.6 83.1,177.6" fill="hsl(285,55%,27%)"/>
+<polygon points="-124.7,57.6 83.1,177.6 -10.4,231.6 -218.2,111.6" fill="hsl(285,70%,60%)"/>
+<polygon points="-124.7,57.6 83.1,177.6 -10.4,231.6 -218.2,111.6" fill="url(#aw-sheen)"/>
+<polygon points="-124.7,57.6 83.1,177.6 -10.4,231.6 -218.2,111.6" fill="none" stroke="hsl(285,95%,80%)" stroke-width="1.3" stroke-linejoin="round" />
+<polygon points="-218.2,142.8 -10.4,262.8 -10.4,231.6 -218.2,111.6" fill="none" stroke="hsl(285,95%,80%)" stroke-width="0.9" stroke-linejoin="round" />
+<polygon points="83.1,208.8 -10.4,262.8 -10.4,231.6 83.1,177.6" fill="none" stroke="hsl(285,95%,80%)" stroke-width="0.9" stroke-linejoin="round" />
+<g transform="matrix(0.8660,0.5,-0.8660,0.5,-124.7,57.6)">
+<text x="11" y="29.5" font-family="'Space Grotesk','Inter',system-ui,sans-serif" font-size="15.5" font-weight="700" fill="hsl(228,45%,9%)">voice-app</text>
+<text x="11" y="51.0" font-family="'JetBrains Mono','DejaVu Sans Mono',monospace" font-size="11.0" fill="hsl(228,35%,17%)">W workers · dialogue</text>
+</g>
+</g><g class="blk">
+<polygon points="363.7,307.2 446.9,355.2 363.7,403.2 280.6,355.2" fill="#000" opacity=".5" filter="url(#aw-blur)"/>
+<polygon points="280.6,346.8 363.7,394.8 363.7,342.0 280.6,294.0" fill="hsl(148,55%,38%)"/>
+<polygon points="446.9,346.8 363.7,394.8 363.7,342.0 446.9,294.0" fill="hsl(148,55%,27%)"/>
+<polygon points="363.7,246.0 446.9,294.0 363.7,342.0 280.6,294.0" fill="hsl(148,70%,60%)"/>
+<polygon points="363.7,246.0 446.9,294.0 363.7,342.0 280.6,294.0" fill="url(#aw-sheen)"/>
+<polygon points="363.7,246.0 446.9,294.0 363.7,342.0 280.6,294.0" fill="none" stroke="hsl(148,95%,80%)" stroke-width="1.3" stroke-linejoin="round" />
+<polygon points="280.6,346.8 363.7,394.8 363.7,342.0 280.6,294.0" fill="none" stroke="hsl(148,95%,80%)" stroke-width="0.9" stroke-linejoin="round" />
+<polygon points="446.9,346.8 363.7,394.8 363.7,342.0 446.9,294.0" fill="none" stroke="hsl(148,95%,80%)" stroke-width="0.9" stroke-linejoin="round" />
+<g transform="matrix(0.8660,0.5,-0.8660,0.5,363.7,246.0)">
+<text x="11" y="29.5" font-family="'Space Grotesk','Inter',system-ui,sans-serif" font-size="15.5" font-weight="700" fill="hsl(228,45%,9%)">GPU 1</text>
+<text x="11" y="47.3" font-family="'JetBrains Mono','DejaVu Sans Mono',monospace" font-size="7.3" fill="hsl(228,35%,17%)">clef_server :8001</text>
+<text x="11" y="60.6" font-family="'JetBrains Mono','DejaVu Sans Mono',monospace" font-size="8.8" fill="hsl(228,35%,17%)">Clef-omni bf16</text>
+<text x="11" y="73.9" font-family="'JetBrains Mono','DejaVu Sans Mono',monospace" font-size="8.8" fill="hsl(228,35%,17%)">lock · ~165 ms</text>
+</g>
+<text transform="matrix(0.8660,0.5,0,1,287.9,298.2)" y="30.2" font-family="'JetBrains Mono','DejaVu Sans Mono',monospace" font-size="10.5" font-weight="600" letter-spacing="1" fill="hsl(148,90%,86%)">CUDA 1</text>
+</g><path d="M 852.2 333.6 L 758.6 387.6 L 665.1 441.6" fill="none" stroke="hsl(0,95%,66%)" stroke-opacity=".2" stroke-width="7" stroke-linecap="round"/><path d="M 852.2 333.6 L 758.6 387.6 L 665.1 441.6" fill="none" stroke="hsl(0,95%,66%)" stroke-width="2" class="flow" style="animation-duration:1.1s" marker-mid="url(#aw-ah0)"/><g class="blk">
+<polygon points="467.7,367.2 550.8,415.2 467.7,463.2 384.5,415.2" fill="#000" opacity=".5" filter="url(#aw-blur)"/>
+<polygon points="384.5,406.8 467.7,454.8 467.7,402.0 384.5,354.0" fill="hsl(140,55%,38%)"/>
+<polygon points="550.8,406.8 467.7,454.8 467.7,402.0 550.8,354.0" fill="hsl(140,55%,27%)"/>
+<polygon points="467.7,306.0 550.8,354.0 467.7,402.0 384.5,354.0" fill="hsl(140,70%,60%)"/>
+<polygon points="467.7,306.0 550.8,354.0 467.7,402.0 384.5,354.0" fill="url(#aw-sheen)"/>
+<polygon points="467.7,306.0 550.8,354.0 467.7,402.0 384.5,354.0" fill="none" stroke="hsl(140,95%,80%)" stroke-width="1.3" stroke-linejoin="round" />
+<polygon points="384.5,406.8 467.7,454.8 467.7,402.0 384.5,354.0" fill="none" stroke="hsl(140,95%,80%)" stroke-width="0.9" stroke-linejoin="round" />
+<polygon points="550.8,406.8 467.7,454.8 467.7,402.0 550.8,354.0" fill="none" stroke="hsl(140,95%,80%)" stroke-width="0.9" stroke-linejoin="round" />
+<g transform="matrix(0.8660,0.5,-0.8660,0.5,467.7,306.0)">
+<text x="11" y="29.5" font-family="'Space Grotesk','Inter',system-ui,sans-serif" font-size="15.5" font-weight="700" fill="hsl(228,45%,9%)">GPU 2</text>
+<text x="11" y="47.3" font-family="'JetBrains Mono','DejaVu Sans Mono',monospace" font-size="7.3" fill="hsl(228,35%,17%)">clef_server :8002</text>
+<text x="11" y="60.6" font-family="'JetBrains Mono','DejaVu Sans Mono',monospace" font-size="8.8" fill="hsl(228,35%,17%)">Clef-omni bf16</text>
+<text x="11" y="73.9" font-family="'JetBrains Mono','DejaVu Sans Mono',monospace" font-size="8.8" fill="hsl(228,35%,17%)">lock · ~165 ms</text>
+</g>
+<text transform="matrix(0.8660,0.5,0,1,391.8,358.2)" y="30.2" font-family="'JetBrains Mono','DejaVu Sans Mono',monospace" font-size="10.5" font-weight="600" letter-spacing="1" fill="hsl(140,90%,86%)">CUDA 2</text>
+</g><path d="M -114.3 202.8 L -129.9 211.8 L -145.5 220.8" fill="none" stroke="hsl(38,95%,66%)" stroke-opacity=".2" stroke-width="7" stroke-linecap="round"/><path d="M -114.3 202.8 L -129.9 211.8 L -145.5 220.8" fill="none" stroke="hsl(38,95%,66%)" stroke-width="2" class="flow" style="animation-duration:1.1s" marker-mid="url(#aw-ah38)"/><g class="blk">
+<polygon points="-249.4,169.2 -41.6,289.2 -135.1,343.2 -342.9,223.2" fill="#000" opacity=".5" filter="url(#aw-blur)"/>
+<polygon points="-342.9,214.8 -135.1,334.8 -135.1,298.8 -342.9,178.8" fill="hsl(38,55%,38%)"/>
+<polygon points="-41.6,280.8 -135.1,334.8 -135.1,298.8 -41.6,244.8" fill="hsl(38,55%,27%)"/>
+<polygon points="-249.4,124.8 -41.6,244.8 -135.1,298.8 -342.9,178.8" fill="hsl(38,70%,60%)"/>
+<polygon points="-249.4,124.8 -41.6,244.8 -135.1,298.8 -342.9,178.8" fill="url(#aw-sheen)"/>
+<polygon points="-249.4,124.8 -41.6,244.8 -135.1,298.8 -342.9,178.8" fill="none" stroke="hsl(38,95%,80%)" stroke-width="1.3" stroke-linejoin="round" />
+<polygon points="-342.9,214.8 -135.1,334.8 -135.1,298.8 -342.9,178.8" fill="none" stroke="hsl(38,95%,80%)" stroke-width="0.9" stroke-linejoin="round" />
+<polygon points="-41.6,280.8 -135.1,334.8 -135.1,298.8 -41.6,244.8" fill="none" stroke="hsl(38,95%,80%)" stroke-width="0.9" stroke-linejoin="round" />
+<g transform="matrix(0.8660,0.5,-0.8660,0.5,-249.4,124.8)">
+<text x="11" y="29.5" font-family="'Space Grotesk','Inter',system-ui,sans-serif" font-size="15.5" font-weight="700" fill="hsl(228,45%,9%)">Decision Engine</text>
+<text x="11" y="51.0" font-family="'JetBrains Mono','DejaVu Sans Mono',monospace" font-size="11.0" fill="hsl(228,35%,17%)">profile clef-omni-rig</text>
+</g>
+</g><g class="blk">
+<polygon points="571.6,427.2 654.7,475.2 571.6,523.2 488.4,475.2" fill="#000" opacity=".5" filter="url(#aw-blur)"/>
+<polygon points="488.4,466.8 571.6,514.8 571.6,462.0 488.4,414.0" fill="hsl(148,55%,38%)"/>
+<polygon points="654.7,466.8 571.6,514.8 571.6,462.0 654.7,414.0" fill="hsl(148,55%,27%)"/>
+<polygon points="571.6,366.0 654.7,414.0 571.6,462.0 488.4,414.0" fill="hsl(148,70%,60%)"/>
+<polygon points="571.6,366.0 654.7,414.0 571.6,462.0 488.4,414.0" fill="url(#aw-sheen)"/>
+<polygon points="571.6,366.0 654.7,414.0 571.6,462.0 488.4,414.0" fill="none" stroke="hsl(148,95%,80%)" stroke-width="1.3" stroke-linejoin="round" />
+<polygon points="488.4,466.8 571.6,514.8 571.6,462.0 488.4,414.0" fill="none" stroke="hsl(148,95%,80%)" stroke-width="0.9" stroke-linejoin="round" />
+<polygon points="654.7,466.8 571.6,514.8 571.6,462.0 654.7,414.0" fill="none" stroke="hsl(148,95%,80%)" stroke-width="0.9" stroke-linejoin="round" />
+<g transform="matrix(0.8660,0.5,-0.8660,0.5,571.6,366.0)">
+<text x="11" y="29.5" font-family="'Space Grotesk','Inter',system-ui,sans-serif" font-size="15.5" font-weight="700" fill="hsl(228,45%,9%)">GPU 3</text>
+<text x="11" y="47.3" font-family="'JetBrains Mono','DejaVu Sans Mono',monospace" font-size="7.3" fill="hsl(228,35%,17%)">clef_server :8003</text>
+<text x="11" y="60.6" font-family="'JetBrains Mono','DejaVu Sans Mono',monospace" font-size="8.8" fill="hsl(228,35%,17%)">Clef-omni bf16</text>
+<text x="11" y="73.9" font-family="'JetBrains Mono','DejaVu Sans Mono',monospace" font-size="8.8" fill="hsl(228,35%,17%)">lock · ~165 ms</text>
+</g>
+<text transform="matrix(0.8660,0.5,0,1,495.7,418.2)" y="30.2" font-family="'JetBrains Mono','DejaVu Sans Mono',monospace" font-size="10.5" font-weight="600" letter-spacing="1" fill="hsl(148,90%,86%)">CUDA 3</text>
+</g><path d="M -239.0 274.8 L -254.6 283.8 L -270.2 292.8" fill="none" stroke="hsl(50,95%,66%)" stroke-opacity=".2" stroke-width="7" stroke-linecap="round"/><path d="M -239.0 274.8 L -254.6 283.8 L -270.2 292.8" fill="none" stroke="hsl(50,95%,66%)" stroke-width="2" class="flow" style="animation-duration:1.1s" marker-mid="url(#aw-ah50)"/><path d="M -161.1 409.8 L -33.8 336.3 L 93.5 262.8" fill="none" stroke="hsl(140,95%,66%)" stroke-opacity=".2" stroke-width="7" stroke-linecap="round"/><path d="M -161.1 409.8 L -33.8 336.3 L 93.5 262.8" fill="none" stroke="hsl(140,95%,66%)" stroke-width="2" class="flow" style="animation-duration:1.1s" marker-mid="url(#aw-ah140)"/><path d="M 93.5 262.8 L 332.6 400.8 L 571.6 538.8" fill="none" stroke="hsl(140,95%,66%)" stroke-opacity=".2" stroke-width="7" stroke-linecap="round"/><path d="M 93.5 262.8 L 332.6 400.8 L 571.6 538.8" fill="none" stroke="hsl(140,95%,66%)" stroke-width="2" class="flow" style="animation-duration:1.1s" marker-mid="url(#aw-ah140)"/><g class="blk">
+<polygon points="-374.1,241.2 -166.3,361.2 -259.8,415.2 -467.7,295.2" fill="#000" opacity=".5" filter="url(#aw-blur)"/>
+<polygon points="-467.7,286.8 -259.8,406.8 -259.8,375.6 -467.7,255.6" fill="hsl(50,55%,38%)"/>
+<polygon points="-166.3,352.8 -259.8,406.8 -259.8,375.6 -166.3,321.6" fill="hsl(50,55%,27%)"/>
+<polygon points="-374.1,201.6 -166.3,321.6 -259.8,375.6 -467.7,255.6" fill="hsl(50,70%,60%)"/>
+<polygon points="-374.1,201.6 -166.3,321.6 -259.8,375.6 -467.7,255.6" fill="url(#aw-sheen)"/>
+<polygon points="-374.1,201.6 -166.3,321.6 -259.8,375.6 -467.7,255.6" fill="none" stroke="hsl(50,95%,80%)" stroke-width="1.3" stroke-linejoin="round" />
+<polygon points="-467.7,286.8 -259.8,406.8 -259.8,375.6 -467.7,255.6" fill="none" stroke="hsl(50,95%,80%)" stroke-width="0.9" stroke-linejoin="round" />
+<polygon points="-166.3,352.8 -259.8,406.8 -259.8,375.6 -166.3,321.6" fill="none" stroke="hsl(50,95%,80%)" stroke-width="0.9" stroke-linejoin="round" />
+<g transform="matrix(0.8660,0.5,-0.8660,0.5,-374.1,201.6)">
+<text x="11" y="29.5" font-family="'Space Grotesk','Inter',system-ui,sans-serif" font-size="15.5" font-weight="700" fill="hsl(228,45%,9%)">UrlPool</text>
+<text x="11" y="51.0" font-family="'JetBrains Mono','DejaVu Sans Mono',monospace" font-size="11.0" fill="hsl(228,35%,17%)">http_generic · least in-flight</text>
+<text x="11" y="66.5" font-family="'JetBrains Mono','DejaVu Sans Mono',monospace" font-size="11.0" fill="hsl(228,35%,17%)">fail over once on connect</text>
+</g>
+</g><g class="blk">
+<polygon points="135.1,319.2 218.2,367.2 135.1,415.2 52.0,367.2" fill="#000" opacity=".5" filter="url(#aw-blur)"/>
+<polygon points="52.0,358.8 135.1,406.8 135.1,354.0 52.0,306.0" fill="hsl(140,55%,38%)"/>
+<polygon points="218.2,358.8 135.1,406.8 135.1,354.0 218.2,306.0" fill="hsl(140,55%,27%)"/>
+<polygon points="135.1,258.0 218.2,306.0 135.1,354.0 52.0,306.0" fill="hsl(140,70%,60%)"/>
+<polygon points="135.1,258.0 218.2,306.0 135.1,354.0 52.0,306.0" fill="url(#aw-sheen)"/>
+<polygon points="135.1,258.0 218.2,306.0 135.1,354.0 52.0,306.0" fill="none" stroke="hsl(140,95%,80%)" stroke-width="1.3" stroke-linejoin="round" />
+<polygon points="52.0,358.8 135.1,406.8 135.1,354.0 52.0,306.0" fill="none" stroke="hsl(140,95%,80%)" stroke-width="0.9" stroke-linejoin="round" />
+<polygon points="218.2,358.8 135.1,406.8 135.1,354.0 218.2,306.0" fill="none" stroke="hsl(140,95%,80%)" stroke-width="0.9" stroke-linejoin="round" />
+<g transform="matrix(0.8660,0.5,-0.8660,0.5,135.1,258.0)">
+<text x="11" y="29.5" font-family="'Space Grotesk','Inter',system-ui,sans-serif" font-size="15.5" font-weight="700" fill="hsl(228,45%,9%)">GPU 4</text>
+<text x="11" y="47.3" font-family="'JetBrains Mono','DejaVu Sans Mono',monospace" font-size="7.3" fill="hsl(228,35%,17%)">clef_server :8004</text>
+<text x="11" y="60.6" font-family="'JetBrains Mono','DejaVu Sans Mono',monospace" font-size="8.8" fill="hsl(228,35%,17%)">Clef-omni bf16</text>
+<text x="11" y="73.9" font-family="'JetBrains Mono','DejaVu Sans Mono',monospace" font-size="8.8" fill="hsl(228,35%,17%)">lock · ~165 ms</text>
+</g>
+<text transform="matrix(0.8660,0.5,0,1,59.2,310.2)" y="30.2" font-family="'JetBrains Mono','DejaVu Sans Mono',monospace" font-size="10.5" font-weight="600" letter-spacing="1" fill="hsl(140,90%,86%)">CUDA 4</text>
+</g><g class="blk">
+<polygon points="239.0,379.2 322.2,427.2 239.0,475.2 155.9,427.2" fill="#000" opacity=".5" filter="url(#aw-blur)"/>
+<polygon points="155.9,418.8 239.0,466.8 239.0,414.0 155.9,366.0" fill="hsl(148,55%,38%)"/>
+<polygon points="322.2,418.8 239.0,466.8 239.0,414.0 322.2,366.0" fill="hsl(148,55%,27%)"/>
+<polygon points="239.0,318.0 322.2,366.0 239.0,414.0 155.9,366.0" fill="hsl(148,70%,60%)"/>
+<polygon points="239.0,318.0 322.2,366.0 239.0,414.0 155.9,366.0" fill="url(#aw-sheen)"/>
+<polygon points="239.0,318.0 322.2,366.0 239.0,414.0 155.9,366.0" fill="none" stroke="hsl(148,95%,80%)" stroke-width="1.3" stroke-linejoin="round" />
+<polygon points="155.9,418.8 239.0,466.8 239.0,414.0 155.9,366.0" fill="none" stroke="hsl(148,95%,80%)" stroke-width="0.9" stroke-linejoin="round" />
+<polygon points="322.2,418.8 239.0,466.8 239.0,414.0 322.2,366.0" fill="none" stroke="hsl(148,95%,80%)" stroke-width="0.9" stroke-linejoin="round" />
+<g transform="matrix(0.8660,0.5,-0.8660,0.5,239.0,318.0)">
+<text x="11" y="29.5" font-family="'Space Grotesk','Inter',system-ui,sans-serif" font-size="15.5" font-weight="700" fill="hsl(228,45%,9%)">GPU 5</text>
+<text x="11" y="47.3" font-family="'JetBrains Mono','DejaVu Sans Mono',monospace" font-size="7.3" fill="hsl(228,35%,17%)">clef_server :8005</text>
+<text x="11" y="60.6" font-family="'JetBrains Mono','DejaVu Sans Mono',monospace" font-size="8.8" fill="hsl(228,35%,17%)">Clef-omni bf16</text>
+<text x="11" y="73.9" font-family="'JetBrains Mono','DejaVu Sans Mono',monospace" font-size="8.8" fill="hsl(228,35%,17%)">lock · ~165 ms</text>
+</g>
+<text transform="matrix(0.8660,0.5,0,1,163.2,370.2)" y="30.2" font-family="'JetBrains Mono','DejaVu Sans Mono',monospace" font-size="10.5" font-weight="600" letter-spacing="1" fill="hsl(148,90%,86%)">CUDA 5</text>
+</g><path d="M -213.0 379.8 L -187.1 394.8 L -161.1 409.8" fill="none" stroke="hsl(140,95%,66%)" stroke-opacity=".2" stroke-width="7" stroke-linecap="round"/><path d="M -213.0 379.8 L -187.1 394.8 L -161.1 409.8" fill="none" stroke="hsl(140,95%,66%)" stroke-width="2" class="flow" style="animation-duration:1.1s" marker-mid="url(#aw-ah140)"/><g class="blk">
+<polygon points="342.9,439.2 426.1,487.2 342.9,535.2 259.8,487.2" fill="#000" opacity=".5" filter="url(#aw-blur)"/>
+<polygon points="259.8,478.8 342.9,526.8 342.9,474.0 259.8,426.0" fill="hsl(140,55%,38%)"/>
+<polygon points="426.1,478.8 342.9,526.8 342.9,474.0 426.1,426.0" fill="hsl(140,55%,27%)"/>
+<polygon points="342.9,378.0 426.1,426.0 342.9,474.0 259.8,426.0" fill="hsl(140,70%,60%)"/>
+<polygon points="342.9,378.0 426.1,426.0 342.9,474.0 259.8,426.0" fill="url(#aw-sheen)"/>
+<polygon points="342.9,378.0 426.1,426.0 342.9,474.0 259.8,426.0" fill="none" stroke="hsl(140,95%,80%)" stroke-width="1.3" stroke-linejoin="round" />
+<polygon points="259.8,478.8 342.9,526.8 342.9,474.0 259.8,426.0" fill="none" stroke="hsl(140,95%,80%)" stroke-width="0.9" stroke-linejoin="round" />
+<polygon points="426.1,478.8 342.9,526.8 342.9,474.0 426.1,426.0" fill="none" stroke="hsl(140,95%,80%)" stroke-width="0.9" stroke-linejoin="round" />
+<g transform="matrix(0.8660,0.5,-0.8660,0.5,342.9,378.0)">
+<text x="11" y="29.5" font-family="'Space Grotesk','Inter',system-ui,sans-serif" font-size="15.5" font-weight="700" fill="hsl(228,45%,9%)">GPU 6</text>
+<text x="11" y="47.3" font-family="'JetBrains Mono','DejaVu Sans Mono',monospace" font-size="7.3" fill="hsl(228,35%,17%)">clef_server :8006</text>
+<text x="11" y="60.6" font-family="'JetBrains Mono','DejaVu Sans Mono',monospace" font-size="8.8" fill="hsl(228,35%,17%)">Clef-omni bf16</text>
+<text x="11" y="73.9" font-family="'JetBrains Mono','DejaVu Sans Mono',monospace" font-size="8.8" fill="hsl(228,35%,17%)">lock · ~165 ms</text>
+</g>
+<text transform="matrix(0.8660,0.5,0,1,267.1,430.2)" y="30.2" font-family="'JetBrains Mono','DejaVu Sans Mono',monospace" font-size="10.5" font-weight="600" letter-spacing="1" fill="hsl(140,90%,86%)">CUDA 6</text>
+</g><g class="blk">
+<polygon points="-10.4,403.2 197.5,523.2 72.7,595.2 -135.1,475.2" fill="#000" opacity=".5" filter="url(#aw-blur)"/>
+<polygon points="-135.1,466.8 72.7,586.8 72.7,565.2 -135.1,445.2" fill="hsl(170,55%,38%)"/>
+<polygon points="197.5,514.8 72.7,586.8 72.7,565.2 197.5,493.2" fill="hsl(170,55%,27%)"/>
+<polygon points="-10.4,373.2 197.5,493.2 72.7,565.2 -135.1,445.2" fill="hsl(170,70%,60%)"/>
+<polygon points="-10.4,373.2 197.5,493.2 72.7,565.2 -135.1,445.2" fill="url(#aw-sheen)"/>
+<polygon points="-10.4,373.2 197.5,493.2 72.7,565.2 -135.1,445.2" fill="none" stroke="hsl(170,95%,80%)" stroke-width="1.3" stroke-linejoin="round" />
+<polygon points="-135.1,466.8 72.7,586.8 72.7,565.2 -135.1,445.2" fill="none" stroke="hsl(170,95%,80%)" stroke-width="0.9" stroke-linejoin="round" />
+<polygon points="197.5,514.8 72.7,586.8 72.7,565.2 197.5,493.2" fill="none" stroke="hsl(170,95%,80%)" stroke-width="0.9" stroke-linejoin="round" />
+<g transform="matrix(0.8660,0.5,-0.8660,0.5,-10.4,373.2)">
+<text x="11" y="29.5" font-family="'Space Grotesk','Inter',system-ui,sans-serif" font-size="15.5" font-weight="700" fill="hsl(228,45%,9%)">NVMe weights</text>
+<text x="11" y="51.0" font-family="'JetBrains Mono','DejaVu Sans Mono',monospace" font-size="11.0" fill="hsl(228,35%,17%)">downloaded once per box</text>
+<text x="11" y="66.5" font-family="'JetBrains Mono','DejaVu Sans Mono',monospace" font-size="11.0" fill="hsl(228,35%,17%)">62.6 GB GPU memory per copy</text>
+</g>
+</g><g class="blk">
+<polygon points="446.9,499.2 530.0,547.2 446.9,595.2 363.7,547.2" fill="#000" opacity=".5" filter="url(#aw-blur)"/>
+<polygon points="363.7,538.8 446.9,586.8 446.9,534.0 363.7,486.0" fill="hsl(148,55%,38%)"/>
+<polygon points="530.0,538.8 446.9,586.8 446.9,534.0 530.0,486.0" fill="hsl(148,55%,27%)"/>
+<polygon points="446.9,438.0 530.0,486.0 446.9,534.0 363.7,486.0" fill="hsl(148,70%,60%)"/>
+<polygon points="446.9,438.0 530.0,486.0 446.9,534.0 363.7,486.0" fill="url(#aw-sheen)"/>
+<polygon points="446.9,438.0 530.0,486.0 446.9,534.0 363.7,486.0" fill="none" stroke="hsl(148,95%,80%)" stroke-width="1.3" stroke-linejoin="round" />
+<polygon points="363.7,538.8 446.9,586.8 446.9,534.0 363.7,486.0" fill="none" stroke="hsl(148,95%,80%)" stroke-width="0.9" stroke-linejoin="round" />
+<polygon points="530.0,538.8 446.9,586.8 446.9,534.0 530.0,486.0" fill="none" stroke="hsl(148,95%,80%)" stroke-width="0.9" stroke-linejoin="round" />
+<g transform="matrix(0.8660,0.5,-0.8660,0.5,446.9,438.0)">
+<text x="11" y="29.5" font-family="'Space Grotesk','Inter',system-ui,sans-serif" font-size="15.5" font-weight="700" fill="hsl(228,45%,9%)">GPU 7</text>
+<text x="11" y="47.3" font-family="'JetBrains Mono','DejaVu Sans Mono',monospace" font-size="7.3" fill="hsl(228,35%,17%)">clef_server :8007</text>
+<text x="11" y="60.6" font-family="'JetBrains Mono','DejaVu Sans Mono',monospace" font-size="8.8" fill="hsl(228,35%,17%)">Clef-omni bf16</text>
+<text x="11" y="73.9" font-family="'JetBrains Mono','DejaVu Sans Mono',monospace" font-size="8.8" fill="hsl(228,35%,17%)">lock · ~165 ms</text>
+</g>
+<text transform="matrix(0.8660,0.5,0,1,371.0,490.2)" y="30.2" font-family="'JetBrains Mono','DejaVu Sans Mono',monospace" font-size="10.5" font-weight="600" letter-spacing="1" fill="hsl(148,90%,86%)">CUDA 7</text>
+</g><g class="blk">
+<polygon points="239.0,547.2 394.9,637.2 270.2,709.2 114.3,619.2" fill="#000" opacity=".5" filter="url(#aw-blur)"/>
+<polygon points="114.3,610.8 270.2,700.8 270.2,679.2 114.3,589.2" fill="hsl(0,55%,38%)"/>
+<polygon points="394.9,628.8 270.2,700.8 270.2,679.2 394.9,607.2" fill="hsl(0,55%,27%)"/>
+<polygon points="239.0,517.2 394.9,607.2 270.2,679.2 114.3,589.2" fill="hsl(0,70%,60%)"/>
+<polygon points="239.0,517.2 394.9,607.2 270.2,679.2 114.3,589.2" fill="url(#aw-sheen)"/>
+<polygon points="239.0,517.2 394.9,607.2 270.2,679.2 114.3,589.2" fill="none" stroke="hsl(0,95%,80%)" stroke-width="1.3" stroke-linejoin="round" />
+<polygon points="114.3,610.8 270.2,700.8 270.2,679.2 114.3,589.2" fill="none" stroke="hsl(0,95%,80%)" stroke-width="0.9" stroke-linejoin="round" />
+<polygon points="394.9,628.8 270.2,700.8 270.2,679.2 394.9,607.2" fill="none" stroke="hsl(0,95%,80%)" stroke-width="0.9" stroke-linejoin="round" />
+<g transform="matrix(0.8660,0.5,-0.8660,0.5,239.0,517.2)">
+<text x="11" y="29.5" font-family="'Space Grotesk','Inter',system-ui,sans-serif" font-size="15.5" font-weight="700" fill="hsl(228,45%,9%)">On-box TTL</text>
+<text x="11" y="51.0" font-family="'JetBrains Mono','DejaVu Sans Mono',monospace" font-size="11.0" fill="hsl(228,35%,17%)">shutdown -h +120</text>
+<text x="11" y="66.5" font-family="'JetBrains Mono','DejaVu Sans Mono',monospace" font-size="11.0" fill="hsl(228,35%,17%)">→ terminate, disk too</text>
+</g>
+</g><rect x="-337.0" y="78.5" width="133.7" height="20.5" rx="6" fill="hsla(228,40%,8%,0.92)" stroke="hsl(285,90%,66%)" stroke-width=".8"/><text x="-270.2" y="92.5" text-anchor="middle" font-family="'JetBrains Mono','DejaVu Sans Mono',monospace" font-size="10.5" fill="hsl(285,90%,82%)"><tspan x="-270.2" dy="0">app + media sockets</tspan></text><rect x="-103.4" y="299.8" width="165.2" height="34.0" rx="6" fill="hsla(228,40%,8%,0.92)" stroke="hsl(140,90%,66%)" stroke-width=".8"/><text x="-20.8" y="313.8" text-anchor="middle" font-family="'JetBrains Mono','DejaVu Sans Mono',monospace" font-size="10.5" fill="hsl(140,90%,82%)"><tspan x="-20.8" dy="0">HTTP :8000+i</tspan><tspan x="-20.8" dy="13.5">16 kHz audio · questions</tspan></text><rect x="181.3" y="-24.6" width="177.8" height="20.5" rx="6" fill="hsla(228,40%,8%,0.92)" stroke="hsl(205,90%,66%)" stroke-width=".8"/><text x="270.2" y="-10.6" text-anchor="middle" font-family="'JetBrains Mono','DejaVu Sans Mono',monospace" font-size="10.5" fill="hsl(205,90%,82%)"><tspan x="270.2" dy="0">SSM tunnel · no open ports</tspan></text><rect x="515.4" y="245.4" width="70.7" height="20.5" rx="6" fill="hsla(228,40%,8%,0.92)" stroke="hsl(0,90%,66%)" stroke-width=".8"/><text x="550.8" y="259.4" text-anchor="middle" font-family="'JetBrains Mono','DejaVu Sans Mono',monospace" font-size="10.5" fill="hsl(0,90%,82%)"><tspan x="550.8" dy="0">terminate</tspan></text><rect x="723.3" y="365.4" width="70.7" height="20.5" rx="6" fill="hsla(228,40%,8%,0.92)" stroke="hsl(0,90%,66%)" stroke-width=".8"/><text x="758.6" y="379.4" text-anchor="middle" font-family="'JetBrains Mono','DejaVu Sans Mono',monospace" font-size="10.5" fill="hsl(0,90%,82%)"><tspan x="758.6" dy="0">terminate</tspan></text><rect x="338.6" y="732.5" width="108.5" height="20.5" rx="6" fill="hsla(228,40%,8%,0.92)" stroke="hsl(205,90%,66%)" stroke-width=".8"/><text x="392.8" y="746.5" text-anchor="middle" font-family="'JetBrains Mono','DejaVu Sans Mono',monospace" font-size="10.5" fill="hsl(205,90%,82%)"><tspan x="392.8" dy="0">egress: weights</tspan></text><text x="-594.0" y="978.4" font-family="'JetBrains Mono','DejaVu Sans Mono',monospace" font-size="12.5" fill="hsl(215,35%,72%)">lock mode (default): one request per GPU at a time · ~165 ms GPU per decision · 5.5–6 decisions/s per GPU</text><text x="-594.0" y="996.4" font-family="'JetBrains Mono','DejaVu Sans Mono',monospace" font-size="12.5" fill="hsl(215,35%,72%)">batch mode (opt-in, CLEF_BATCH_MAX=8, 15 ms wait): up to 14.9/s per GPU, p95 720 ms at 15/s</text><text x="-594.0" y="1014.4" font-family="'JetBrains Mono','DejaVu Sans Mono',monospace" font-size="12.5" fill="hsl(215,35%,72%)">g7e.4xlarge = the same stack with 1 GPU · three independent off-switches: TTL, idle alarm, 24 h reaper</text></svg>

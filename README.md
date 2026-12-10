@@ -150,6 +150,14 @@ flowchart LR
   bench[Bench] -->|POST /v1/decide| en
 ```
 
+<p align="center">
+  <img src="docs/assets/voice-jev-isometric.svg" alt="Isometric diagram of voice-jev: voice-app (call socket, media socket, dialogue runner, TurnEngine, fallback VAD, TTS cache, workers) calling the Decision Engine (FastAPI endpoint, pipeline, profiles, providers), with media-engine, TTS vendors and model providers outside" width="860">
+</p>
+
+Inside voice-app and the Decision Engine. Dashed blocks are outside voice-jev; the moving lines show which way each flow goes.
+The self-hosted GPU side is drawn in [infra/aws-gpu](infra/aws-gpu/README.md). Both diagrams come from
+media-engine's [`docs/assets/isometric/diagrams.py`](https://github.com/alerios/media-engine/blob/main/docs/assets/isometric/diagrams.py).
+
 - **Decision Engine** (Python, FastAPI). The only component that knows any vendor. One endpoint for every consumer, profiles to switch vendors, shared type emulation and normalisation. See [engine/README.md](engine/README.md).
 - **voice-app** (Python). The call app, in place of a speech-to-speech model. See [voice-app/README.md](voice-app/README.md):
   - detects the end of the caller's turn with voice activity detection;
